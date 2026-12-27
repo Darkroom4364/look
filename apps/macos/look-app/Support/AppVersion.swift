@@ -20,7 +20,7 @@ nonisolated enum AppVersion {
     }
 
     /// True for side-by-side dev installs (`make app-run-dev` rewrites the
-    /// bundle id to `noah-code.Look.Dev`). Dev builds carry a fixed 1.0 version,
+    /// bundle id to one ending in `.Dev`). Dev builds carry a fixed 1.0 version,
     /// so comparing them against published releases is meaningless.
     static var isDevBuild: Bool {
         Bundle.main.bundleIdentifier?.hasSuffix(".Dev") ?? false
@@ -30,11 +30,11 @@ nonisolated enum AppVersion {
     /// Dev builds are tagged so the version isn't mistaken for a real release.
     static var displayString: String {
         let suffix = isDevBuild ? " - dev" : ""
-        guard let short else { return "Look (unknown version)\(suffix)" }
+        guard let short else { return "Look Local (unknown version)\(suffix)" }
         if let build, build != short {
-            return "Look \(short) (\(build))\(suffix)"
+            return "Look Local \(short) (\(build))\(suffix)"
         }
-        return "Look \(short)\(suffix)"
+        return "Look Local \(short)\(suffix)"
     }
 }
 

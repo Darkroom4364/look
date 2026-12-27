@@ -35,11 +35,10 @@ extension LauncherView {
         let currentQuery = query
         let searchLimit = AppConstants.Launcher.defaultSearchLimit
         let aiEnabled = themeStore.settings.aiEnabled
-        let aiProvider = themeStore.settings.aiProvider
         let searchID = beginSearchRequest()
         searchTask?.cancel()
         searchTask = Task {
-            try? await Task.sleep(nanoseconds: AppConstants.Launcher.searchDebounceNanoseconds)
+            try? await Task.sleep(for: .milliseconds(25))
             guard !Task.isCancelled else { return }
 
             // File-recall auto-detect: "files I downloaded yesterday", "pdfs this
@@ -48,8 +47,8 @@ extension LauncherView {
             let fileOutcome = await Task.detached(priority: .userInitiated) {
                 bridge.searchFiles(query: currentQuery, limit: searchLimit)
             }.value
+            guard !Task.isCancelled else { return }
             if let fileOutcome {
-                guard !Task.isCancelled else { return }
                 publishSearchResults(
                     fileOutcome.results, searchID: searchID, for: currentQuery,
                     isFileRecall: true, relaxed: fileOutcome.relaxed)
@@ -70,8 +69,7 @@ extension LauncherView {
             // as the deterministic parser and labeled as interpreted. We never
             // run this when raw results exist - an interpretation that narrows
             // "firefox" would wrongly drop matches the user can already see.
-            guard aiEnabled, rawResults.isEmpty else { return }
-            _ = aiProvider
+            guard aiEnabled, themeStore.settings.aiEnabled, rawResults.isEmpty else { return }
             let calls = await ActionPlanner().plan(query: currentQuery)
             guard !Task.isCancelled else { return }
             // The main bar confirms ONE row, so a compound plan belongs to the
@@ -338,7 +336,7 @@ extension LauncherView {
         let currentQuery = query
         let trimmed = currentQuery.trimmingCharacters(in: .whitespacesAndNewlines)
 
-        guard allowsSuggestionRows, !isTranslationQuery,
+        guard rememberActivity, allowsSuggestionRows, !isTranslationQuery,
             trimmed.count >= AppConstants.Launcher.minSuggestionQueryLength
         else {
             if !recentURLEntries.isEmpty { recentURLEntries = [] }

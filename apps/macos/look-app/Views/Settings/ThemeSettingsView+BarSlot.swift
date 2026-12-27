@@ -12,7 +12,7 @@ extension ThemeSettingsView {
     private static let pinGap: CGFloat = 8
     private static let barScriptLabel = "Bar Script"
     private static let barScriptUnset =
-        "Set bar_script in ~/.look/config to a command or the path of a script, then reload the config"
+        "Set bar_script in ~/.look-local/config to a command or the path of a script, then reload the config"
     private static let barScriptPending = "Runs when the launcher opens"
     private static let barScriptSilent = "Printed nothing"
     private static let barScriptCommandMaxWidth: CGFloat = 320

@@ -255,7 +255,7 @@ struct ThemeSettings: Codable, Equatable {
     var fileScanLimit: Int = AppConstants.FileScan.defaultLimit
     var lazyIndexingEnabled: Bool = true
     var backendLogLevel: BackendLogLevel = .error
-    var launchAtLogin: Bool = true
+    var launchAtLogin: Bool = false
 
     var barSlot: BarSlot = .running
 
@@ -277,10 +277,8 @@ struct ThemeSettings: Codable, Equatable {
     /// `ui_surface_radius`.
     var surfaceRadius: Double = 1.5
 
-    /// Whether Apple Intelligence / AI-assisted features are enabled. Defaults to
-    /// on; users can opt out via Settings → Appearance. Persisted in
-    /// `~/.look/config` under `ai_enabled`.
-    var aiEnabled: Bool = true
+    /// Explicit consent to online answers, autocomplete and AI in this profile.
+    var aiEnabled: Bool = false
 
     /// Engine for Cmd+Enter and web suggestion rows: `google`, `duckduckgo`,
     /// `bing`, or an http(s) URL template with `%s`. Persisted in

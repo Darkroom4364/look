@@ -163,7 +163,7 @@ jobs:
           APPLE_DEVELOPER_ID_APPLICATION: ${{ secrets.APPLE_DEVELOPER_ID_APPLICATION }}
         run: |
           VERSION="${{ steps.version.outputs.version }}"
-          APP_PATH=".build/release-macos/DerivedData/Build/Products/Release/Look.app"
+          APP_PATH=".build/release-macos/DerivedData/Build/Products/Release/LookLocal.app"
           ZIP_PATH="dist/Look-${VERSION}-macOS${ARCH_SUFFIX}.zip"
           MANIFEST_PATH="dist/Look-${VERSION}-manifest${ARCH_SUFFIX}.txt"
 
@@ -320,12 +320,12 @@ jobs:
           rm -rf "$WORK_DIR"
           mkdir -p "$WORK_DIR"
           ditto -x -k "$ZIP_PATH" "$WORK_DIR"
-          xcrun stapler staple "$WORK_DIR/Look.app"
-          xcrun stapler validate "$WORK_DIR/Look.app"
-          spctl -a -vv "$WORK_DIR/Look.app"
+          xcrun stapler staple "$WORK_DIR/LookLocal.app"
+          xcrun stapler validate "$WORK_DIR/LookLocal.app"
+          spctl -a -vv "$WORK_DIR/LookLocal.app"
 
           rm -f "$ZIP_PATH"
-          ditto -c -k --sequesterRsrc --keepParent "$WORK_DIR/Look.app" "$ZIP_PATH"
+          ditto -c -k --sequesterRsrc --keepParent "$WORK_DIR/LookLocal.app" "$ZIP_PATH"
           SHA256="$(shasum -a 256 "$ZIP_PATH" | awk '{print $1}')"
           cat > "$MANIFEST_PATH" <<EOF
           version=${VERSION}

@@ -123,8 +123,9 @@ final class ClipboardHistoryStore: ObservableObject {
     /// shape. The storage underneath is one table.
     @Published private(set) var imageEntries: [ClipboardImageEntry] = []
 
-    private var maxEntries = ClipboardHistoryStore.resolveMaxEntries()
-    private var maxImageEntries = ClipboardHistoryStore.resolveMaxImageEntries()
+    private var mode: ClipboardMode = .off
+    private var maxEntries = AppConstants.Launcher.Clipboard.maxEntries
+    private var maxImageEntries = AppConstants.Launcher.ClipboardImage.maxEntries
     /// Bumped by `clearHistory`, so a capture that raced ahead of the clear can
     /// tell that the list it was joining is gone.
     private var historyGeneration = 0
@@ -140,6 +141,7 @@ final class ClipboardHistoryStore: ObservableObject {
     /// is applied from a single parse here, so adding a key is one more `apply` line below,
     /// not a new reload method.
     func reloadFromConfig() {
+        guard mode != .off else { return }
         let values = ClipboardHistoryStore.loadConfigValues()
         applyMaxEntries(ClipboardHistoryStore.resolveMaxEntries(from: values))
         applyMaxImageEntries(ClipboardHistoryStore.resolveMaxImageEntries(from: values))
@@ -180,10 +182,6 @@ final class ClipboardHistoryStore: ObservableObject {
         return ConfigFileLines.keyValues(raw)
     }
 
-    private static func resolveMaxEntries() -> Int {
-        resolveMaxEntries(from: loadConfigValues())
-    }
-
     /// Resolves `clipboard_history_limit` from already-parsed config values, falling back to
     /// the default (10) when the key is missing, unparseable, or outside the accepted
     /// [10, 100] range.
@@ -194,10 +192,6 @@ final class ClipboardHistoryStore: ObservableObject {
             key: Clipboard.historyLimitConfigKey,
             range: Clipboard.minEntries...Clipboard.maxEntriesLimit,
             fallback: Clipboard.maxEntries)
-    }
-
-    private static func resolveMaxImageEntries() -> Int {
-        resolveMaxImageEntries(from: loadConfigValues())
     }
 
     /// Capped separately from text, and far lower: megabytes, not characters.
@@ -228,12 +222,23 @@ final class ClipboardHistoryStore: ObservableObject {
     nonisolated(unsafe) private var timer: Timer?
     nonisolated(unsafe) private var burstTimer: Timer?
     private var remainingBurstSamples = 0
-    private var lastChangeCount: Int
+    private var lastChangeCount = 0
 
-    init() {
+    func setMode(_ next: ClipboardMode) {
+        guard next != mode else { return }
+        timer?.invalidate()
+        timer = nil
+        burstTimer?.invalidate()
+        burstTimer = nil
+        if mode != .off { clearHistory() }
+        mode = next
+        guard mode != .off else { return }
+
+        // Never ingest a copy made before the user opted in.
         lastChangeCount = NSPasteboard.general.changeCount
+        reloadFromConfig()
         startMonitoring()
-        loadPersistedHistory()
+        if mode == .persistent { loadPersistedHistory() }
     }
 
     /// History outlives the app now: the in-memory list is seeded from the
@@ -242,7 +247,11 @@ final class ClipboardHistoryStore: ObservableObject {
         let limit = maxEntries
         let imageLimit = maxImageEntries
         let generation = historyGeneration
+        let previous = writeChain
         Task { [weak self] in
+            // A rapid off/on must not restore clips while deletion is queued.
+            await previous?.value
+            guard self?.historyGeneration == generation else { return }
             let stored = await Task.detached(priority: .utility) {
                 (
                     text: EngineBridge.shared.clipboardEntries(limit: limit),
@@ -291,6 +300,7 @@ final class ClipboardHistoryStore: ObservableObject {
     /// Off the main thread, but the row id comes BACK: without it `deleteEntry`
     /// has nothing to remove on disk and the clip returns next launch.
     private func persist(_ content: String, entryID: UUID) {
+        guard mode == .persistent else { return }
         let app = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
         enqueueWrite { [weak self] in
             let storeID = await ClipboardWriter.shared.record(content: content, appBundleID: app)
@@ -323,7 +333,7 @@ final class ClipboardHistoryStore: ObservableObject {
         entries.removeAll()
         imageEntries.removeAll()
         historyGeneration += 1
-        enqueueWrite { await ClipboardWriter.shared.clear() }
+        if mode == .persistent { enqueueWrite { await ClipboardWriter.shared.clear() } }
     }
 
     deinit {
@@ -358,6 +368,7 @@ final class ClipboardHistoryStore: ObservableObject {
         pasteboard.clearContents()
         pasteboard.setString(payload, forType: .string)
         lastChangeCount = pasteboard.changeCount
+        guard mode != .off else { return }
 
         entries.removeAll { $0.content == display }
         let labeled = ClipboardHistoryEntry(content: display, payload: payload)
@@ -378,6 +389,7 @@ final class ClipboardHistoryStore: ObservableObject {
     }
 
     private func startMonitoring() {
+        guard mode != .off else { return }
         timer?.invalidate()
         timer = Timer.scheduledTimer(withTimeInterval: monitoringMode.interval, repeats: true) { [weak self] _ in
             // Timer fires on RunLoop.main; assumeIsolated avoids a needless
@@ -392,6 +404,7 @@ final class ClipboardHistoryStore: ObservableObject {
     }
 
     private func captureLatestClipboardIfNeeded() {
+        guard mode != .off else { return }
         let pasteboard = NSPasteboard.general
         guard pasteboard.changeCount != lastChangeCount else { return }
         lastChangeCount = pasteboard.changeCount
@@ -409,7 +422,7 @@ final class ClipboardHistoryStore: ObservableObject {
         if typesAreConcealed(types) { return }
 
         // Before the file bail: an image copied in Finder IS a file reference.
-        if captureImageIfPresent(pasteboard, types: types) { return }
+        if mode == .persistent, captureImageIfPresent(pasteboard, types: types) { return }
         if typesCarryFileReference(types, pasteboard) { return }
 
         guard var text = pasteboard.string(forType: .string) else { return }

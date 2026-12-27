@@ -65,11 +65,15 @@ final class AIAnswerController: ObservableObject {
     /// `resultCount` is how many local results the launcher found - an entity
     /// with no local match (e.g. "david beckham") is treated as knowledge-seeking.
     func update(query: String, resultCount: Int, aiEnabled: Bool, provider: AIProviderKind) {
+        guard aiEnabled else {
+            cancel()
+            return
+        }
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
 
         // Warm the model the moment a query starts looking sentence-like (more
         // than one word), so it's loaded by the time the user stops typing.
-        if aiEnabled, trimmed.contains(" ") {
+        if trimmed.contains(" ") {
             router.prewarm(provider)
         }
 
@@ -83,7 +87,7 @@ final class AIAnswerController: ObservableObject {
         // "1011 * 20" would otherwise also read as an orphan entity and send a
         // stray Wikipedia lookup ("1011" resolving to some unrelated decade).
         let isCalc = EngineBridge.shared.calcInline(query: trimmed) != nil
-        guard aiEnabled, !isCalc, questionLike || orphanEntity || instant else {
+        guard !isCalc, questionLike || orphanEntity || instant else {
             cancel()
             return
         }

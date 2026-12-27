@@ -39,7 +39,7 @@ extension LauncherView {
     /// lookup does DB I/O, so it can't run in this getter). Deduped against the
     /// live row so the same address never appears twice.
     var recentURLResults: [LauncherResult] {
-        guard allowsSuggestionRows else { return [] }
+        guard rememberActivity, allowsSuggestionRows, !recentURLEntries.isEmpty else { return [] }
         let liveURL = urlResult?.result.path
         return recentURLEntries.compactMap { entry in
             guard entry.url != liveURL else { return nil }

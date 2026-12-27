@@ -22,7 +22,6 @@ struct ThemeSettingsView: View {
 
     @EnvironmentObject var appUIState: AppUIState
     @EnvironmentObject var themeStore: ThemeStore
-    @ObservedObject var updateChecker = UpdateChecker.shared
     @Binding var settings: ThemeSettings
     @ObservedObject var barSlotService: BarSlotService
     @State var selectedTab = 0

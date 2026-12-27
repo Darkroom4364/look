@@ -347,6 +347,9 @@ impl QueryEngine {
         let prepared_query = prepare_query(normalized_query);
         let mut top = BinaryHeap::new();
         let has_path_hint = normalized_query.contains('/');
+        // A substring must also be a subsequence. Only whitespace-separated
+        // terms can match across fields when neither field matched on its own.
+        let has_whitespace = normalized_query.contains(char::is_whitespace);
         // Query-level flag reused across all candidates in this search pass.
         let settings_query = looks_like_settings_query(normalized_query);
         let pool_limit = (limit.saturating_mul(RERANK_POOL_MULTIPLIER)).max(RERANK_TOP_N);
@@ -372,7 +375,11 @@ impl QueryEngine {
                 .and_then(|subtitle| fuzzy_score_prepared(&prepared_query, subtitle))
                 .map(|value| value / 2);
             let contains_score =
-                contains_match_score(normalized_query, &candidate.title_search, subtitle_search);
+                if has_whitespace || title_score.is_some() || subtitle_score.is_some() {
+                    contains_match_score(normalized_query, &candidate.title_search, subtitle_search)
+                } else {
+                    None
+                };
             // Scored like a subtitle, and for the same reason: it says where the
             // row came from, not what the row is.
             let keywords_score = candidate

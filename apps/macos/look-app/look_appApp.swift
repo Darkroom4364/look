@@ -15,10 +15,11 @@ struct look_appApp: App {
     // The launcher window is owned by AppDelegate (an AppKit NSWindow), not a
     // SwiftUI WindowGroup - see AppDelegate.makeLauncherWindow() for why. This
     // store is shared with that window's hosted ContentView.
-    private let themeStore = ThemeStore.shared
+    private let themeStore: ThemeStore
 
     init() {
-        if let exitCode = handleCLIFlags() {
+        ConfigPathResolver.configureEngine()
+        if let exitCode = Self.handleCLIFlags() {
             fflush(stdout)
             exit(exitCode)
         }
@@ -28,10 +29,10 @@ struct look_appApp: App {
             exit(exitCode)
         }
 
-        ConfigPathResolver.applyDefaultConfigEnvironmentIfNeeded()
+        themeStore = ThemeStore.shared
     }
 
-    private func handleCLIFlags() -> Int32? {
+    private static func handleCLIFlags() -> Int32? {
         if CommandLine.arguments.contains("-v") || CommandLine.arguments.contains("--version") {
             let versionInfo = readVersionInfo()
             let version = versionInfo.version
@@ -51,7 +52,7 @@ struct look_appApp: App {
         return nil
     }
 
-    private func readVersionInfo() -> (version: String?, build: String?) {
+    private static func readVersionInfo() -> (version: String?, build: String?) {
         let bundle = AppBundle.bundle
         return (
             bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
@@ -78,12 +79,12 @@ struct look_appApp: App {
             CommandGroup(replacing: .appSettings) {}
 
             CommandGroup(replacing: .appTermination) {
-                Button("Hide Look") {
+                Button("Hide Look Local") {
                     NotificationCenter.default.post(name: .lookHideLauncherRequested, object: nil)
                 }
                 .keyboardShortcut("q", modifiers: [.command])
 
-                Button("Quit Look") {
+                Button("Quit Look Local") {
                     NSApplication.shared.terminate(nil)
                 }
                 .keyboardShortcut("q", modifiers: [.command, .option])

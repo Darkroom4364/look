@@ -183,7 +183,7 @@ enum ShortcutCatalog {
             title: "View & panels", topic: .main,
             entries: [
                 ShortcutEntry("view.settings", "Cmd+, / Cmd+Shift+,", "Open/close settings panel"),
-                ShortcutEntry("view.reloadConfig", "Cmd+Shift+;", "Reload .look/config"),
+                ShortcutEntry("view.reloadConfig", "Cmd+Shift+;", "Reload .look-local/config"),
                 ShortcutEntry(
                     "view.toggleLayout", "Cmd+Shift+C",
                     "Switch between split and compact until Look quits (config unchanged)"),

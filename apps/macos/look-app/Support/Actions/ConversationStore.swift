@@ -35,13 +35,11 @@ struct AIConversation: Codable, Identifiable {
 
 /// Thin shell over the Rust-core conversation store (core/ai), which owns the
 /// caps (20 conversations x 60 items) and the file format. The shell supplies
-/// the platform path: `~/Library/Application Support/Look/ai-conversations.json`.
+/// the platform path.
 @MainActor
 enum ConversationStore {
     private static var filePath: String? {
-        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)
-            .first?
-            .appendingPathComponent("Look", isDirectory: true)
+        ConfigPathResolver.dataDirectory
             .appendingPathComponent("ai-conversations.json")
             .path
     }

@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-REPO="${LOOK_REPO:-kunkka19xx/look}"
+REPO="${LOOK_REPO:-Darkroom4364/look}"
 VERSION="${LOOK_VERSION:-}"
 DOWNLOAD_URL="${LOOK_DOWNLOAD_URL:-}"
-APP_NAME="Look.app"
+APP_NAME="LookLocal.app"
 
 resolve_latest_version() {
   local api_url
@@ -67,7 +67,7 @@ cleanup() {
 trap cleanup EXIT
 
 echo "Downloading: $DOWNLOAD_URL"
-curl -fL "$DOWNLOAD_URL" -o "$ZIP_PATH"
+curl -qfL --proto '=https' "$DOWNLOAD_URL" -o "$ZIP_PATH"
 
 mkdir -p "$EXTRACT_DIR"
 ditto -x -k "$ZIP_PATH" "$EXTRACT_DIR"
@@ -76,6 +76,10 @@ if [[ ! -d "$EXTRACT_DIR/$APP_NAME" ]]; then
   echo "Downloaded archive does not contain $APP_NAME" >&2
   exit 1
 fi
+
+# Verify the downloaded app before touching any existing installation.
+codesign --verify --deep --strict -R='identifier "io.github.Darkroom4364.LookLocal"' "$EXTRACT_DIR/$APP_NAME"
+spctl --assess --type execute "$EXTRACT_DIR/$APP_NAME"
 
 TARGET_DIR="/Applications"
 if [[ ! -w "$TARGET_DIR" ]]; then
@@ -91,11 +95,7 @@ fi
 echo "Installing to: $TARGET_DIR"
 ditto "$EXTRACT_DIR/$APP_NAME" "$TARGET_APP"
 
-APP_EXECUTABLE="$TARGET_APP/Contents/MacOS/Look"
-
-if command -v xattr >/dev/null 2>&1; then
-  xattr -dr com.apple.quarantine "$TARGET_APP" 2>/dev/null || true
-fi
+APP_EXECUTABLE="$TARGET_APP/Contents/MacOS/LookLocal"
 
 echo "Installed $APP_NAME"
 
@@ -112,12 +112,11 @@ if [[ -z "$CLI_DIR" ]]; then
   CLI_DIR="$HOME/.local/bin"
 fi
 
-CLI_PATH="$CLI_DIR/lookapp"
+CLI_PATH="$CLI_DIR/looklocal"
 ln -sf "$APP_EXECUTABLE" "$CLI_PATH"
 
 echo "CLI command installed: $CLI_PATH"
-echo "Verify command path: which lookapp"
-echo "Note: macOS already has /usr/bin/look, so this project uses lookapp as CLI command name."
+echo "Verify command path: which looklocal"
 if [[ ":$PATH:" != *":$CLI_DIR:"* ]]; then
   echo "Add to PATH if needed: export PATH=\"$CLI_DIR:\$PATH\""
 fi

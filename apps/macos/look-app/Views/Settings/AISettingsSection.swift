@@ -14,10 +14,11 @@ struct AISettingsSection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             headerRow
-            providerRow
-
-            if settings.aiProvider == .ollama {
-                ollamaRow
+            if settings.aiEnabled {
+                providerRow
+                if settings.aiProvider == .ollama {
+                    ollamaRow
+                }
             }
 
             // Only worth a row when the configured provider is off-machine;
@@ -35,7 +36,7 @@ struct AISettingsSection: View {
 
     private var headerRow: some View {
         HStack(spacing: 10) {
-            Text("AI")
+            Text("AI & web answers")
                 .font(themeStore.uiFont(size: CGFloat(settings.fontSize - 1), weight: .semibold))
                 .foregroundStyle(themeStore.secondaryTextColor())
 
@@ -46,7 +47,11 @@ struct AISettingsSection: View {
                 .labelsHidden()
                 .help("Show instant answers and web search suggestions (sends queries to the web; opt-out anytime)")
 
-            infoIndicator
+            if settings.aiEnabled { infoIndicator }
+            Text("Sends searches to web services as you type, even with a local model.")
+                .font(themeStore.uiFont(size: CGFloat(settings.fontSize - 2), weight: .regular))
+                .foregroundStyle(themeStore.mutedTextColor())
+                .fixedSize(horizontal: false, vertical: true)
 
             Spacer(minLength: 0)
         }

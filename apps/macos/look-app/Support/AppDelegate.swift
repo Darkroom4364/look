@@ -43,17 +43,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // .lookToggleWindowRequested observer is live and Cmd+Space toggles it.
         makeLauncherWindow()
 
-        // Notifications: ask for permission early (so the prompt isn't
-        // tied to the user being mid-pomodoro) and forward foreground
-        // deliveries through a delegate so banners aren't suppressed
-        // when the launcher window is the active app.
+        // Request permission only when a timer needs to deliver a notification.
         UNUserNotificationCenter.current().delegate = PomoNotifications.foregroundDelegate
-        PomoNotifications.requestPermissionEarly()
-
-        // Notify-only update check against GitHub Releases (throttled to once
-        // per 12h). Look ships via Homebrew, so this never self-installs - it
-        // just surfaces a notice linking to the release page.
-        UpdateChecker.shared.checkForUpdates()
 
         // Connectors are other people's processes, so they start off the main
         // thread and after everything the user can see is already up.

@@ -37,6 +37,11 @@ extension LauncherView {
     }
 
     func handleTranslation(command: TranslationCommand) {
+        guard themeStore.settings.aiEnabled else {
+            showBanner(
+                "Translation sends text online. Enable AI & web answers in Advanced.", style: .info, duration: 3.2)
+            return
+        }
         switch command {
         case .network(let text):
             handleNetworkTranslation(text: text)
@@ -83,7 +88,7 @@ extension LauncherView {
         lookupPreviewTask?.cancel()
 
         let trimmed = input.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard case .lookup(let text) = extractTranslationQuery(from: trimmed) else {
+        guard themeStore.settings.aiEnabled, case .lookup(let text) = extractTranslationQuery(from: trimmed) else {
             lookupDefinition = nil
             return
         }

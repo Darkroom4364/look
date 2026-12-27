@@ -1,70 +1,41 @@
 import Darwin
 import Foundation
 
-@_silgen_name("look_config_path")
-nonisolated
-    private func look_config_path(_ dev: Bool) -> UnsafeMutablePointer<CChar>?
-
-@_silgen_name("look_free_cstring")
-nonisolated
-    private func look_free_config_cstring(_ ptr: UnsafeMutablePointer<CChar>?)
-
 enum ConfigPathResolver {
-    private static let productionBundleIdentifier = "noah-code.Look"
+    static let productionBundleIdentifier = "io.github.Darkroom4364.LookLocal"
+    private static let home = URL(fileURLWithPath: ProcessInfo.processInfo.environment["HOME"] ?? NSHomeDirectory())
+    static let dataDirectory = home.appendingPathComponent("Library/Application Support/LookLocal", isDirectory: true)
+    private static let configDirectory = home.appendingPathComponent(".look-local", isDirectory: true)
 
-    /// Where this build reads and writes its settings.
-    ///
-    /// The app decides only WHICH build it is; the core decides where that
-    /// build's file lives, including the one-time move of a legacy
-    /// `~/.look.config` into `~/.look/`. Two implementations of "where is the
-    /// config" could disagree, and the app would then read one file and save to
-    /// another, which looks exactly like settings not persisting.
     static func resolvedPath() -> String {
-        let env = ProcessInfo.processInfo.environment
-        if let custom = env["LOOK_CONFIG_PATH"]?.trimmingCharacters(in: .whitespacesAndNewlines),
-            !custom.isEmpty
-        {
-            // Ensured like every answer the core gives: an override into a
-            // folder that does not exist yet is a path nothing can write.
-            try? FileManager.default.createDirectory(
-                atPath: (custom as NSString).deletingLastPathComponent,
-                withIntermediateDirectories: true)
-            return custom
-        }
-
-        let home = env["HOME"] ?? NSHomeDirectory()
-        guard let ptr = look_config_path(isDevBuild) else {
-            // The core could not answer (no HOME). Fall back to the legacy path
-            // rather than losing the user's settings.
-            return (home as NSString).appendingPathComponent(
-                isDevBuild ? ".look/config.dev" : ".look.config")
-        }
-        defer { look_free_config_cstring(ptr) }
-        return String(cString: ptr)
+        let override = ProcessInfo.processInfo.environment["LOOK_LOCAL_CONFIG_PATH"]
+        if let override, !override.isEmpty { return override }
+        return configDirectory.appendingPathComponent(AppVersion.isDevBuild ? "config.dev" : "config").path
     }
 
-    /// A dev build keeps its own settings, so running it never edits the
-    /// installed copy's config.
-    private static var isDevBuild: Bool {
-        if let bundleIdentifier = Bundle.main.bundleIdentifier,
-            bundleIdentifier.caseInsensitiveCompare(productionBundleIdentifier) != .orderedSame
-        {
-            return true
+    /// Set every shared engine path before any settings or FFI singleton is initialized.
+    /// In particular, never migrate upstream config or execute its source and connector scripts.
+    static func configureEngine() {
+        let config = resolvedPath()
+        for directory in [dataDirectory, URL(fileURLWithPath: config).deletingLastPathComponent()] {
+            do {
+                try FileManager.default.createDirectory(
+                    at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+            } catch {
+                fatalError("Cannot create Look Local profile: \(error.localizedDescription)")
+            }
         }
-        return Bundle.main.bundleURL
-            .resolvingSymlinksInPath()
-            .path
-            .lowercased()
-            .contains("/look dev.app")
-    }
-
-    static func applyDefaultConfigEnvironmentIfNeeded() {
-        let env = ProcessInfo.processInfo.environment
-        if let existing = env["LOOK_CONFIG_PATH"]?.trimmingCharacters(in: .whitespacesAndNewlines), !existing.isEmpty {
-            return
+        let paths = [
+            "LOOK_CONFIG_PATH": config,
+            "LOOK_DB_PATH": dataDirectory.appendingPathComponent("look.db").path,
+            "LOOK_SOURCES_DIR": configDirectory.appendingPathComponent("sources").path,
+            "LOOK_CONNECTORS_DIR": configDirectory.appendingPathComponent("connectors").path,
+            "LOOK_LAUNCHPAD_FILE": configDirectory.appendingPathComponent("super-actions.toml").path,
+            "LOOK_ROWS_CACHE_DIR": configDirectory.appendingPathComponent("cache/rows").path,
+            "LOOK_TILES_CACHE_DIR": configDirectory.appendingPathComponent("cache/tiles").path,
+        ]
+        for (key, path) in paths {
+            guard setenv(key, path, 1) == 0 else { fatalError("Cannot isolate \(key)") }
         }
-
-        let resolved = resolvedPath()
-        setenv("LOOK_CONFIG_PATH", resolved, 1)
     }
 }

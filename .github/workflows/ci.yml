@@ -350,7 +350,7 @@ jobs:
 
       - name: Assert one slice, stripped, packaged
         run: |
-          APP=".build/release-macos/DerivedData/Build/Products/Release/Look.app/Contents/MacOS/Look"
+          APP=".build/release-macos/DerivedData/Build/Products/Release/LookLocal.app/Contents/MacOS/LookLocal"
           ZIP="dist/Look-0.0.0-ci-macOS${{ matrix.suffix }}.zip"
 
           archs="$(lipo -archs "$APP")"

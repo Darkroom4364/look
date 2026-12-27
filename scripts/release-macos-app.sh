@@ -17,7 +17,7 @@ source "$ROOT_DIR/scripts/release-arch.sh"
 BUILD_DIR="$ROOT_DIR/.build/release-macos"
 OUT_DIR="$ROOT_DIR/dist"
 DERIVED_DATA="$BUILD_DIR/DerivedData"
-APP_PATH="$DERIVED_DATA/Build/Products/$CONFIGURATION/Look.app"
+APP_PATH="$DERIVED_DATA/Build/Products/$CONFIGURATION/LookLocal.app"
 ZIP_NAME="Look-${VERSION}-macOS${ARCH_SUFFIX}.zip"
 ZIP_PATH="$OUT_DIR/$ZIP_NAME"
 
@@ -47,7 +47,7 @@ if [[ ! -d "$APP_PATH" ]]; then
   exit 1
 fi
 
-BUILT_ARCHS="$(lipo -archs "$APP_PATH/Contents/MacOS/Look")"
+BUILT_ARCHS="$(lipo -archs "$APP_PATH/Contents/MacOS/LookLocal")"
 if [[ "$BUILT_ARCHS" != "$ARCHS" ]]; then
   echo "Expected a $ARCHS binary, got: $BUILT_ARCHS" >&2
   exit 1

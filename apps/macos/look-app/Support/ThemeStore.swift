@@ -16,7 +16,7 @@ final class ThemeStore: ObservableObject {
 
     @Published var settings: ThemeSettings {
         didSet {
-            save()
+            if !applyingConfig { save() }
             if oldValue.layout != settings.layout {
                 sessionLayout = nil
             }
@@ -76,6 +76,7 @@ final class ThemeStore: ObservableObject {
     }
 
     private let defaultsKey = "look.theme.settings"
+    private var applyingConfig = false
     private let cachedFontFamilies: [String] = NSFontManager.shared.availableFontFamilies.sorted {
         $0.localizedCaseInsensitiveCompare($1) == .orderedAscending
     }
@@ -314,7 +315,7 @@ final class ThemeStore: ObservableObject {
         )
 
         // Apple Intelligence / AI features
-        ConfigFileLines.upsert(&lines, key: "ai_enabled", value: settings.aiEnabled ? "true" : "false")
+        ConfigFileLines.upsert(&lines, key: "online_answers_enabled", value: settings.aiEnabled ? "true" : "false")
         ConfigFileLines.upsert(&lines, key: "web_search_engine", value: settings.webSearchEngine)
         ConfigFileLines.upsert(&lines, key: "ai_provider", value: settings.aiProvider.rawValue)
         ConfigFileLines.upsert(&lines, key: "ollama_host", value: settings.ollamaHost)
@@ -516,8 +517,19 @@ final class ThemeStore: ObservableObject {
 
     private func applyThemeOverridesFromConfigFile() {
         guard let raw = try? String(contentsOf: Self.configPath(), encoding: .utf8) else {
+            settings.aiEnabled = false
             return
         }
+
+        // Parsing assigns dozens of settings. Encode and persist the final
+        // snapshot once, not every intermediate value.
+        applyingConfig = true
+        defer {
+            applyingConfig = false
+            save()
+        }
+        let entries = ConfigFileLines.keyValues(raw)
+        settings.aiEnabled = ConfigFileLines.onlineAnswersEnabled(in: entries)
 
         // Config file parsing with graceful fallback:
         // Invalid values are silently ignored and default values are used instead.
@@ -534,7 +546,7 @@ final class ThemeStore: ObservableObject {
         // Base, not override: the ui_* keys below win. Applied last, it threw
         // away tuned values on every load. Accepted cost: a hand-written
         // `ui_theme` no longer beats ui_* keys already in the file.
-        if let themeValue = ConfigFileLines.keyValues(raw)["ui_theme"],
+        if let themeValue = entries["ui_theme"],
             let preset = BuiltinThemePreset.preset(forThemeName: themeValue)
         {
             applyBuiltinTheme(preset)
@@ -667,10 +679,6 @@ final class ThemeStore: ObservableObject {
                 if let parsed = parseBool(value) {
                     settings.launchAtLogin = parsed
                 }
-            case "ai_enabled":
-                if let parsed = parseBool(value) {
-                    settings.aiEnabled = parsed
-                }
             case "web_search_engine":
                 // Kept as written, so Settings can show a refused hand edit.
                 settings.webSearchEngine = value
@@ -746,7 +754,7 @@ final class ThemeStore: ObservableObject {
         }
 
         ShortcutBindings.shared.apply(settings.shortcutBindings)
-        applyBarConfig(ConfigFileLines.keyValues(raw))
+        applyBarConfig(entries)
 
         // Keeps the Settings picker in step when the config file is what changed.
         settings.uiTheme = detectBuiltinTheme(for: settings)
@@ -1017,7 +1025,8 @@ final class ThemeStore: ObservableObject {
         # ignored_patterns_temp=~/Downloads/*.tmp|~/Downloads/**/*.part
         lazy_indexing_enabled=true
         backend_log_level=error
-        launch_at_login=true
+        launch_at_login=false
+        query_retention_seconds=0
         skip_dir_names=node_modules,target,build,dist,library,applications,old firefox data,deriveddata,pods,vendor,out,coverage,tmp,cache,venv
 
         # UI theme
@@ -1059,8 +1068,8 @@ final class ThemeStore: ObservableObject {
         # Window layout: split (results + preview) or compact (smaller, results only)
         layout=split
 
-        # Apple Intelligence / AI features. ai_provider: appleIntelligence | ollama
-        ai_enabled=true
+        # Opt in to sending queries as you type for web suggestions, answers and AI.
+        online_answers_enabled=false
         ai_provider=appleIntelligence
         # Ollama (local) settings, used when ai_provider=ollama.
         ollama_host=http://localhost:11434

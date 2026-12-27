@@ -6,10 +6,10 @@ XCODE_SCHEME := Look
 XCODE_CONFIG := Debug
 XCODE_DERIVED_DATA := .build/xcode
 
-APP_ID := noah-code.Look
-APP_PROCESS := Look
-APP_BUNDLE := $(XCODE_DERIVED_DATA)/Build/Products/$(XCODE_CONFIG)/Look.app
-APP_DEBUG_DYLIB := $(APP_BUNDLE)/Contents/MacOS/Look.debug.dylib
+APP_ID := io.github.Darkroom4364.LookLocal
+APP_PROCESS := LookLocal
+APP_BUNDLE := $(XCODE_DERIVED_DATA)/Build/Products/$(XCODE_CONFIG)/LookLocal.app
+APP_DEBUG_DYLIB := $(APP_BUNDLE)/Contents/MacOS/LookLocal.debug.dylib
 
 # The Xcode "Build Rust FFI" phase declares this .a as an output and declares NO
 # inputs, so Xcode skips the phase whenever the file exists and a Rust change
@@ -25,8 +25,8 @@ FFI_STAMP := apps/macos/RustBuild/.build-identity
 RUST_SOURCE_DIRS := core bridge
 LSREGISTER := /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
 
-DEV_APP_NAME ?= Look Dev
-DEV_APP_ID ?= noah-code.Look.Dev
+DEV_APP_NAME ?= Look Local Dev
+DEV_APP_ID ?= $(APP_ID).Dev
 DEV_APP_INSTALL_BUNDLE := /Applications/$(DEV_APP_NAME).app
 # TCC keys a permission grant (Accessibility, Automation) to the app's signing
 # identity. An ad-hoc signature has none, so the grant falls back to the
@@ -36,13 +36,11 @@ DEV_APP_INSTALL_BUNDLE := /Applications/$(DEV_APP_NAME).app
 # no Developer ID, which is what CI and a fresh clone get.
 DEV_SIGN_IDENTITY ?= $(or $(shell security find-identity -v -p codesigning 2>/dev/null \
 	| sed -n 's/.*"\(Developer ID Application:[^"]*\)".*/\1/p' | head -1),-)
-LOG_PREDICATE ?= subsystem == "noah-code.Look"
+LOG_PREDICATE ?= process == "$(APP_PROCESS)"
 
-REAL_DB_PATH := $(HOME)/Library/Application Support/look/look.db
-# The dev file Look itself names (core/engine/src/config_path.rs). Never
-# migrated: a dev who had ~/.look.dev.config moves it across themselves.
-DEV_CONFIG_PATH ?= $(HOME)/.look/config.dev
-DEV_OPEN_ENV = env -u LOOK_DB_PATH LOOK_CONFIG_PATH="$(DEV_CONFIG_PATH)" LOOK_DEV_HINT=1 LOOK_LOG_LEVEL=debug LOOK_UI_DEBUG_EVENTS=1
+REAL_DB_PATH := $(HOME)/Library/Application Support/LookLocal/look.db
+DEV_CONFIG_PATH ?= $(HOME)/.look-local/config.dev
+DEV_OPEN_ENV = env LOOK_LOCAL_CONFIG_PATH="$(DEV_CONFIG_PATH)" LOOK_DEV_HINT=1
 
 RUST_FMT_MANIFESTS := core/Cargo.toml bridge/ffi/Cargo.toml apps/linows/Cargo.toml
 
@@ -71,7 +69,7 @@ help:
 	@printf "  make dev-cli      - install the lookdev command (done by app-install-dev)\n"
 	@printf "  make app-logs     - stream app logs (predicate: $(LOG_PREDICATE))\n"
 	@printf "  make app-logs-all - stream all logs for process Look\n"
-	@printf "  (override config) make app-run DEV_CONFIG_PATH=\"$$HOME/.look/config.qa\"\n\n"
+	@printf "  (override config) make app-run DEV_CONFIG_PATH=\"$$HOME/.look-local/config.qa\"\n\n"
 	@printf "database\n"
 	@printf "  make db-path      - print real db path\n"
 	@printf "  make db-status    - inspect candidates/usage tables\n"
@@ -132,7 +130,7 @@ app-ensure-bundle:
 	@if [ ! -d "$(APP_BUNDLE)" ]; then echo "missing app bundle: $(APP_BUNDLE)"; exit 1; fi
 
 app-stop:
-	@echo "Stopping any running Look app (including Homebrew install)"
+	@echo "Stopping Look Local"
 	@osascript -e 'tell application id "$(APP_ID)" to quit' >/dev/null 2>&1 || true
 	@pkill -x "$(APP_PROCESS)" >/dev/null 2>&1 || true
 
@@ -165,8 +163,8 @@ app-install-dev: app-build app-ensure-bundle
 dev-cli:
 	@dir=$$(dirname "$$(command -v lookapp 2>/dev/null || echo /opt/homebrew/bin/lookapp)"); \
 	if [ ! -w "$$dir" ]; then dir="$$HOME/.local/bin"; mkdir -p "$$dir"; fi; \
-	ln -sf "$(CURDIR)/scripts/lookdev" "$$dir/lookdev"; \
-	echo "Installed $$dir/lookdev"; \
+	ln -sf "$(CURDIR)/scripts/lookdev" "$$dir/looklocaldev"; \
+	echo "Installed $$dir/looklocaldev"; \
 	case ":$$PATH:" in *":$$dir:"*) ;; *) echo "Add to PATH: export PATH=\"$$dir:\$$PATH\"" ;; esac
 
 app-run-dev: app-install-dev app-stop
@@ -184,7 +182,7 @@ app-logs:
 
 app-logs-all:
 	@echo "Streaming all logs for Look process"
-	@log stream --style compact --level debug --predicate 'process == "Look"'
+	@log stream --style compact --level debug --predicate 'process == "$(APP_PROCESS)"'
 
 symbols: app-build
 	@nm -gU "$(APP_DEBUG_DYLIB)" | rg "_look_search_json|_look_record_usage|_look_free_cstring"

@@ -46,7 +46,7 @@ struct ExtendSettingsTab: View {
         /// directory answers instead: that is the whole case this screen is
         /// for, since such a file is invisible everywhere else.
         var fromApp: Bool {
-            blocks.first?.fromApp ?? file.contains("/.look/connectors/")
+            blocks.first?.fromApp ?? file.contains("/.look-local/connectors/")
         }
         /// A property of the file, since the file is what the switch writes
         /// to. Blocks that disagree read as on, so one press turns the
@@ -101,25 +101,20 @@ struct ExtendSettingsTab: View {
         let declarations = declarations(of: inventory)
         section(
             "Installed by apps",
-            "~/.look/connectors",
+            "~/.look-local/connectors",
             declarations.filter(\.fromApp),
             empty: "No app has installed anything yet."
         )
         section(
             "Yours",
-            "~/.look/sources",
+            "~/.look-local/sources",
             declarations.filter { !$0.fromApp },
             empty: "Nothing declared yet."
         )
 
-        // The installed list is right above, so the browser can tell which
-        // entries are already here rather than only remembering this visit.
-        LookbookBrowseSection(
-            // Only what the user installed. A connector manifest an app put
-            // in ~/.look/connectors can share a name with a catalog entry,
-            // and installing would not touch it.
-            present: Set(inventory.blocks.filter { !$0.fromApp }.map { fileName($0.file) })
-        )
+        Text("Only add local sources you trust. Scripts and connectors run with your user permissions.")
+            .foregroundStyle(themeStore.warningColor())
+            .fixedSize(horizontal: false, vertical: true)
 
         if inventory.problems.isEmpty, inventory.blocks.allSatisfy(\.needs.isEmpty) {
             Text("No problems.")

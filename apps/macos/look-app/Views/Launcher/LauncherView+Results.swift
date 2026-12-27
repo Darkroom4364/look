@@ -50,7 +50,7 @@ extension LauncherView {
             // URL-like query row (live or from history): open the resolved
             // address in the default browser and remember it for faster re-open later.
             openURLScheme(urlString)
-            bridge.recordURLHit(url: urlString)
+            if rememberActivity { bridge.recordURLHit(url: urlString) }
             hideLauncherWindow(restorePreviousApp: false)
             return
         case .commandSuggestion(let commandID):
@@ -167,7 +167,7 @@ extension LauncherView {
             DispatchQueue.main.async {
                 if let error {
                     openLaunchLog.error(
-                        "openApplication failed for \(path, privacy: .public): \(error.localizedDescription, privacy: .public)"
+                        "openApplication failed for \(path, privacy: .private): \(error.localizedDescription, privacy: .private)"
                     )
                     return
                 }
@@ -205,7 +205,7 @@ extension LauncherView {
         NSWorkspace.shared.open(URL(fileURLWithPath: target), configuration: config) { _, error in
             if let error {
                 openLaunchLog.error(
-                    "open failed for \(target, privacy: .public): \(error.localizedDescription, privacy: .public)")
+                    "open failed for \(target, privacy: .private): \(error.localizedDescription, privacy: .private)")
             }
         }
     }
@@ -320,6 +320,7 @@ extension LauncherView {
     }
 
     private func recordOpen(candidateID: String, action: String) {
+        guard rememberActivity else { return }
         if let error = bridge.recordUsage(candidateID: candidateID, action: action) {
             showBanner(error.userFacingMessage, style: .info, duration: 1.4)
         }

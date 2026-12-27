@@ -42,6 +42,9 @@ struct LauncherView: View {
     @EnvironmentObject var themeStore: ThemeStore
     @Environment(\.openWindow) var openWindow
     @StateObject var clipboardStore = ClipboardHistoryStore()
+    @AppStorage(PrivacyKey.clipboard) var clipboardMode: ClipboardMode = .off
+    @AppStorage(PrivacyKey.activity) var rememberActivity = false
+    @AppStorage(PrivacyKey.weather) var allowWeather = false
     @StateObject var aiAnswer = AIAnswerController()
     @ObservedObject var actionController = ActionController.shared
     /// The conversation half (transcript, streaming). Observed directly so its
@@ -293,7 +296,7 @@ struct LauncherView: View {
         let target = runningAppsService.items[position]
         let activated = runningAppsService.activate(index: position)
         log.debug(
-            "⌘+\(key, privacy: .public) -> position \(position, privacy: .public) \(target.name, privacy: .public) (activated=\(activated, privacy: .public))"
+            "⌘+\(key, privacy: .public) -> position \(position, privacy: .public) \(target.name, privacy: .private) (activated=\(activated, privacy: .public))"
         )
         // If activate failed (process gone, denied, etc.) didResignActive
         // won't fire and the launcher stays visible for another attempt.
@@ -321,7 +324,7 @@ struct LauncherView: View {
         }
 
         if let bundleIdentifier = Bundle.main.bundleIdentifier,
-            bundleIdentifier.caseInsensitiveCompare("noah-code.Look") != .orderedSame
+            bundleIdentifier.caseInsensitiveCompare(ConfigPathResolver.productionBundleIdentifier) != .orderedSame
         {
             return true
         }
@@ -985,6 +988,26 @@ struct LauncherView: View {
             keyboardMonitor.stop()
             clipboardStore.setMonitoringMode(.background)
         }
+        .onChange(of: clipboardMode, initial: true) { _, mode in
+            clipboardStore.setMode(mode)
+        }
+        .onChange(of: rememberActivity) { _, _ in
+            refreshRecentURLs()
+        }
+        .onChange(of: allowWeather) { _, enabled in
+            if enabled { refreshLaunchpadState() }
+        }
+        .onChange(of: themeStore.settings.aiEnabled) { _, enabled in
+            guard !enabled else { return }
+            invalidateSearchRequests()
+            webSuggestionTask?.cancel()
+            webSuggestions = []
+            lookupPreviewTask?.cancel()
+            lookupDefinition = nil
+            aiAnswer.cancel()
+            actionController.cancel()
+            exitAIToHome()
+        }
         .onChange(of: themeStore.settings.superActionsEnabled) { _, enabled in
             launchpadSettingChanged(enabled: enabled)
         }
@@ -1230,7 +1253,7 @@ struct LauncherView: View {
         let trimmedQuery = query.trimmingCharacters(in: .whitespacesAndNewlines)
         // `>` jumps into AI mode: the prefix is consumed once, and everything
         // typed after is AI input until Esc leaves the mode.
-        if !isCommandMode, !isAIMode, trimmedQuery.hasPrefix(">") {
+        if themeStore.settings.aiEnabled, !isCommandMode, !isAIMode, trimmedQuery.hasPrefix(">") {
             isAIMode = true
             conversationCache = ConversationStore.load()
             query = String(trimmedQuery.dropFirst())
@@ -2816,7 +2839,7 @@ struct LauncherView: View {
             ConfirmActionBar(
                 icon: NSWorkspace.shared.icon(forFile: pendingHideAppResult.path),
                 title: "Hide \(pendingHideAppResult.title)?",
-                detail: "Add it to app_exclude_names in .look/config.",
+                detail: "Add it to app_exclude_names in .look-local/config.",
                 themeStore: themeStore,
                 onConfirm: { confirmHideSelectedApp() },
                 onCancel: { cancelHideSelectedApp() }

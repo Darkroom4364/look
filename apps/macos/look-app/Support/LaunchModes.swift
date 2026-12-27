@@ -151,13 +151,13 @@ enum LaunchModes {
         return String(cString: ptr)
     }
 
-    /// Starts Look.app through Launch Services with this invocation's arguments
+    /// Starts LookLocal.app through Launch Services with this invocation's arguments
     /// and returns the CLI's exit code. The CLI never becomes the app itself: run
     /// through a symlink it has no bundle, and from a shell it would tie Look's
     /// lifetime to the terminal and block whatever ran it.
     private static func handOff() -> Int32 {
         guard let appURL = AppBundle.url else {
-            FileHandle.standardError.write(Data("lookapp: cannot locate Look.app\n".utf8))
+            FileHandle.standardError.write(Data("looklocal: cannot locate LookLocal.app\n".utf8))
             return 1
         }
         let configuration = NSWorkspace.OpenConfiguration()

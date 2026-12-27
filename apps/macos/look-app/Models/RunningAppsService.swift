@@ -70,12 +70,12 @@ final class RunningAppsService: ObservableObject {
         let item = items[index]
         guard let app = NSRunningApplication(processIdentifier: item.id) else {
             log.debug(
-                "activate \(item.name, privacy: .public) pid=\(item.id, privacy: .public) - NSRunningApplication lookup returned nil (process gone?)"
+                "activate \(item.name, privacy: .private) - NSRunningApplication lookup returned nil (process gone?)"
             )
             return false
         }
         guard !app.isTerminated else {
-            log.debug("activate \(item.name, privacy: .public) pid=\(item.id, privacy: .public) - already terminated")
+            log.debug("activate \(item.name, privacy: .private) - already terminated")
             return false
         }
         let wasHidden = app.isHidden
@@ -91,7 +91,7 @@ final class RunningAppsService: ObservableObject {
         let hadVisibleWindow = Self.hasOnScreenWindow(pid: app.processIdentifier)
         let result = app.activate(options: [.activateAllWindows])
         log.debug(
-            "activate \(item.name, privacy: .public) pid=\(item.id, privacy: .public) wasHidden=\(wasHidden, privacy: .public) hadVisibleWindow=\(hadVisibleWindow, privacy: .public) - activate returned \(result, privacy: .public)"
+            "activate \(item.name, privacy: .private) wasHidden=\(wasHidden, privacy: .public) hadVisibleWindow=\(hadVisibleWindow, privacy: .public) - activate returned \(result, privacy: .public)"
         )
         if result, !hadVisibleWindow, let bundleURL = app.bundleURL {
             let configuration = NSWorkspace.OpenConfiguration()
@@ -100,7 +100,7 @@ final class RunningAppsService: ObservableObject {
             NSWorkspace.shared.openApplication(at: bundleURL, configuration: configuration) { _, error in
                 if let error {
                     log.debug(
-                        "openApplication(at:) follow-up failed for \(item.name, privacy: .public): \(error.localizedDescription, privacy: .public)"
+                        "openApplication(at:) follow-up failed for \(item.name, privacy: .private): \(error.localizedDescription, privacy: .private)"
                     )
                 }
             }

@@ -172,7 +172,7 @@ enum PomoNotifications {
     nonisolated(unsafe) private static var permissionRequested = false
 
     static func notifyEndingSoon(session: PomoSession, secondsLeft: Int) {
-        pomoNotifLog.notice("notifyEndingSoon name=\(session.name, privacy: .public) secondsLeft=\(secondsLeft)")
+        pomoNotifLog.notice("notifyEndingSoon secondsLeft=\(secondsLeft)")
         NSSound(named: "Tink")?.play()
         let title = session.type == .focus ? "Focus ending soon" : "Break ending soon"
         let subtitle = "\(session.name) - \(secondsLeft)s left"
@@ -194,7 +194,7 @@ enum PomoNotifications {
     }
 
     static func notifyPhaseTransition(finished: PomoSession, next: PomoSession?) {
-        pomoNotifLog.notice("notifyPhaseTransition finished=\(finished.name, privacy: .public) hasNext=\(next != nil)")
+        pomoNotifLog.notice("notifyPhaseTransition hasNext=\(next != nil)")
         NSSound(named: "Glass")?.play()
         let title = finished.type == .focus ? "Focus done" : "Break done"
         let subtitle: String
@@ -222,13 +222,6 @@ enum PomoNotifications {
             let req = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)
             deliver(req, label: "phaseTransition")
         }
-    }
-
-    // Request notification permission proactively at app launch so the
-    // first phase transition isn't where the user discovers the
-    // permission flow.
-    static func requestPermissionEarly() {
-        ensurePermission { _ in /* answer comes later, just prime it */ }
     }
 
     // Forward foreground notifications so they show even while the

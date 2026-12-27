@@ -85,7 +85,7 @@ extension LauncherView {
     func refreshLaunchpadState() {
         guard themeStore.settings.superActionsEnabled, !isCompactLayout else { return }
         Task { await launchpadController.refreshStates() }
-        Task { await launchpadController.refreshWeather() }
+        if allowWeather { Task { await launchpadController.refreshWeather() } }
         // Off the main thread; the strip draws from the cache meanwhile.
         Task { await launchpadController.refreshCustomValues() }
     }

@@ -14,7 +14,8 @@ final class QueryRetentionPolicyTests: XCTestCase {
             QueryRetentionPolicy.resolveSeconds(from: ["clipboard_history_limit": "10"]),
             fallback)
         XCTAssertNotEqual(fallback, never)
-        XCTAssertGreaterThan(fallback, 0)
+        let hidden = Date()
+        XCTAssertTrue(QueryRetentionPolicy.shouldClear(hiddenAt: hidden, seconds: fallback, now: hidden))
     }
 
     func testEveryValueTheUserWritesIsHonored() {

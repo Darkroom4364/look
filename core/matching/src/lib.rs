@@ -60,6 +60,14 @@ pub fn fuzzy_score_prepared(query: &PreparedQuery<'_>, title: &str) -> Option<i6
         return greedy_subsequence_score(query, t);
     }
 
+    // Most candidates miss. A character subsequence must also be a byte
+    // subsequence, so reject impossible matches before initializing the DP
+    // table. The scorer still decides Unicode matches and alignment bonuses.
+    let mut remaining = t.bytes();
+    if q.len() > t.len() || !q.bytes().all(|needle| remaining.any(|byte| byte == needle)) {
+        return None;
+    }
+
     fuzzy_score_dp_prepared(query, t)
 }
 
@@ -283,6 +291,23 @@ mod tests {
         let tight = fuzzy_quality_bonus_prepared(&prepared, "vs code");
         let loose = fuzzy_quality_bonus_prepared(&prepared, "visual studio code");
         assert!(tight > loose);
+    }
+
+    #[test]
+    fn repeated_and_multibyte_matches_keep_the_best_alignment() {
+        for (query, title) in [
+            ("öö", "schön öde"),
+            ("öö", "schön"),
+            ("会议", "新会 会议"),
+            ("aaaa", "a-a_aaaa"),
+            ("ab", "ba"),
+        ] {
+            let prepared = prepare_query(query);
+            assert_eq!(
+                fuzzy_score_prepared(&prepared, title),
+                fuzzy_score_dp_prepared(&prepared, title)
+            );
+        }
     }
 
     #[test]
