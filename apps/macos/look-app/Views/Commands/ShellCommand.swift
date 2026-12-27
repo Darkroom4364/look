@@ -2,11 +2,15 @@ import Foundation
 
 struct ShellCommand {
     static func run(_ command: String, completion: @escaping @MainActor (String) -> Void) {
+        guard ConfigPathResolver.extensionsEnabled else {
+            completion("Shell commands are disabled. Enable scripts in Settings → Extend and restart.")
+            return
+        }
         Task.detached(priority: .userInitiated) {
             let process = Process()
             let outputPipe = Pipe()
             process.executableURL = URL(fileURLWithPath: "/bin/zsh")
-            process.arguments = ["-lc", command]
+            process.arguments = ["-fc", command]
             process.standardOutput = outputPipe
             process.standardError = outputPipe
 

@@ -175,14 +175,8 @@ struct LauncherView: View {
     @State var lookupPreviewTask: Task<Void, Never>?
     @State var selectedKillSuggestionIndex: Int?
     @State var pendingKillCandidate: KillCommand.Candidate?
-    // nil == no empty-Trash confirmation pending; otherwise the item count to show.
-    // (Moving files/folders to Trash is recoverable, so it skips confirmation;
-    // only the permanent Empty Trash prompts.)
-    @State var pendingEmptyTrashCount: Int?
     @State var pendingHideAppResult: LauncherResult?
-    // True while a trash/empty operation is running, to block re-triggering it.
-    @State var isDeleteInFlight = false
-    @State var trashIconRefreshTick: Int = 0
+    @ObservedObject private var indexedFolders = IndexedFolders.shared
     @State var killListRefreshTick: Int = 0
     @State var recentlyKilledPIDs: Set<Int32> = []
     @State var showsHelpScreen = false
@@ -378,22 +372,14 @@ struct LauncherView: View {
         guard pinnedLookupScope == .unscoped || pinnedLookupScope == .folders else { return [] }
         guard let normalized = normalizedPinnedLookupQuery else { return [] }
 
-        return AppConstants.Launcher.QuickFolder.entries.compactMap { entry in
-            let normalizedTitle = entry.title.lowercased()
-            let isMatch =
-                normalizedTitle.contains(normalized)
-                || (normalizedTitle.hasPrefix(normalized)
-                    && normalized.count >= AppConstants.Launcher.QuickFolder.minPrefixMatchLength)
-            guard isMatch else { return nil }
-
-            let folderPath = entry.resolvedPath(homeDirectory: NSHomeDirectory())
-            guard FileManager.default.fileExists(atPath: folderPath) else { return nil }
-
+        return indexedFolders.paths.compactMap { folderPath in
+            let title = (folderPath as NSString).lastPathComponent
+            guard title.lowercased().contains(normalized) else { return nil }
             return LauncherResult(
-                id: "\(AppConstants.Launcher.QuickFolder.idPrefix)\(normalizedTitle)",
+                id: "\(AppConstants.Launcher.QuickFolder.idPrefix)\(folderPath)",
                 kind: .folder,
-                title: entry.title,
-                subtitle: entry.subtitle ?? AppConstants.Launcher.QuickFolder.pinnedSubtitle,
+                title: title,
+                subtitle: "Indexed folder · Read only",
                 path: folderPath,
                 score: AppConstants.Launcher.Finder.pinnedScore
             )
@@ -852,10 +838,6 @@ struct LauncherView: View {
             && pendingKillCandidate != nil
     }
 
-    var isDeleteConfirmationVisible: Bool {
-        !isCommandMode && pendingEmptyTrashCount != nil
-    }
-
     var isHideAppConfirmationVisible: Bool {
         !isCommandMode && pendingHideAppResult != nil
     }
@@ -990,6 +972,14 @@ struct LauncherView: View {
         }
         .onChange(of: clipboardMode, initial: true) { _, mode in
             clipboardStore.setMode(mode)
+        }
+        .onChange(of: indexedFolders.paths) { _, _ in
+            invalidateSearchRequests()
+            backendResults.removeAll { $0.kind.isFileOrFolder }
+            pickedKeys.removeAll()
+            pickedResultsByKey.removeAll()
+            setInitialSelection()
+            refreshSearchResults()
         }
         .onChange(of: rememberActivity) { _, _ in
             refreshRecentURLs()
@@ -1242,11 +1232,6 @@ struct LauncherView: View {
         if clearedBySubmit, !isAIMode {
             return
         }
-        // Editing the query dismisses a pending Empty Trash confirmation,
-        // mirroring how the kill command clears its pending candidate.
-        if pendingEmptyTrashCount != nil {
-            pendingEmptyTrashCount = nil
-        }
         if pendingHideAppResult != nil {
             pendingHideAppResult = nil
         }
@@ -1394,7 +1379,6 @@ struct LauncherView: View {
                 testHint: { testHintOverlay },
                 copyright: { copyrightOverlay },
                 killBar: { killConfirmationOverlay },
-                deleteBar: { deleteConfirmationOverlay },
                 hideAppBar: { hideAppConfirmationOverlay }
             )
         )
@@ -1553,7 +1537,6 @@ struct LauncherView: View {
                 && !isCompactLayout
                 && !restsAsBareBar
                 && !isKillConfirmationVisible
-                && !isDeleteConfirmationVisible
                 && !isHideAppConfirmationVisible
             {
                 HintBar(hint: panelHint, todo: todoQuickView, themeStore: themeStore)
@@ -2347,8 +2330,7 @@ struct LauncherView: View {
                     isActionMenuOpen: isActionMenuOpen,
                     actionMenuIndex: actionMenuIndex,
                     actionMenuDescriptors: actionMenuRows,
-                    onActivateActionMenuRow: { activateActionMenuRow($0) },
-                    trashRefreshTick: trashIconRefreshTick
+                    onActivateActionMenuRow: { activateActionMenuRow($0) }
                 )
                 // Arrow-key nav assigns `selectedResultID` inside a global
                 // `withAnimation` so the pill can glide (see LauncherView+
@@ -2820,20 +2802,6 @@ struct LauncherView: View {
     }
 
     @ViewBuilder
-    private var deleteConfirmationOverlay: some View {
-        if !isCommandMode, let pendingEmptyTrashCount {
-            EmptyTrashConfirmationBar(
-                itemCount: pendingEmptyTrashCount,
-                themeStore: themeStore,
-                onConfirm: { confirmDeleteSelection() },
-                onCancel: { cancelDeleteSelection() }
-            )
-            .padding(.horizontal, 14)
-            .padding(.bottom, 24)
-        }
-    }
-
-    @ViewBuilder
     private var hideAppConfirmationOverlay: some View {
         if !isCommandMode, let pendingHideAppResult {
             ConfirmActionBar(
@@ -2852,12 +2820,11 @@ struct LauncherView: View {
 }
 
 private struct PanelDecorationsModifier<
-    TestHint: View, Copyright: View, KillBar: View, DeleteBar: View, HideAppBar: View
+    TestHint: View, Copyright: View, KillBar: View, HideAppBar: View
 >: ViewModifier {
     @ViewBuilder let testHint: () -> TestHint
     @ViewBuilder let copyright: () -> Copyright
     @ViewBuilder let killBar: () -> KillBar
-    @ViewBuilder let deleteBar: () -> DeleteBar
     @ViewBuilder let hideAppBar: () -> HideAppBar
 
     func body(content: Content) -> some View {
@@ -2865,7 +2832,6 @@ private struct PanelDecorationsModifier<
             .overlay(alignment: .topTrailing, content: testHint)
             .overlay(alignment: .bottomTrailing, content: copyright)
             .overlay(alignment: .bottom, content: killBar)
-            .overlay(alignment: .bottom, content: deleteBar)
             .overlay(alignment: .bottom, content: hideAppBar)
     }
 }

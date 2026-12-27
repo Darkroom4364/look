@@ -24,7 +24,8 @@ pub(crate) const REQUIRED_APP_SCAN_ROOTS: &[&str] = &[
     "/System/Library/CoreServices/Finder.app/Contents/Applications",
 ];
 
-pub(crate) const FILE_SCAN_ROOT_SUFFIXES: &[&str] = &["Desktop", "Documents", "Downloads"];
+// Only the native folder picker can grant a file root. These are not app roots.
+pub(crate) const FILE_SCAN_ROOT_SUFFIXES: &[&str] = &[];
 
 /// Too big or too live to walk as an extra scan root.
 pub(crate) const RISKY_SCAN_ROOTS: &[&str] = &["/", "/System", "/Library", "/private"];

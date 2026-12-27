@@ -20,6 +20,12 @@ mod setup;
 mod toggle;
 mod tools;
 
+/// The native shell sets this before initializing the engine. Other clients
+/// keep their existing extension policy.
+pub fn extensions_enabled() -> bool {
+    std::env::var_os("LOOK_DISABLE_EXTENSIONS").is_none_or(|value| value != "1")
+}
+
 pub use check::{Reason, Review, Unready, check, installed, review};
 pub use collect::{
     CollectError, Collected, MAX_ROWS_PER_SOURCE, collect, collect_for_row, expand_home,

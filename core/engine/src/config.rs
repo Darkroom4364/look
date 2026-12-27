@@ -314,6 +314,9 @@ impl RuntimeConfig {
                 LAUNCHER_HOTKEY_CONFIG_KEY => {
                     self.launcher_hotkey = LauncherHotkey::from_config_value(Some(value));
                 }
+                // macOS indexes applications in fixed locations only. A config
+                // file cannot turn a personal directory into an app scan root.
+                #[cfg(not(target_os = "macos"))]
                 "app_scan_roots" => {
                     let parsed = parse_csv(value)
                         .into_iter()
@@ -340,6 +343,7 @@ impl RuntimeConfig {
                         .map(|entry| normalize_app_name(&entry))
                         .collect::<Vec<_>>();
                 }
+                #[cfg(not(target_os = "macos"))]
                 "file_scan_roots" => {
                     let parsed = parse_csv(value)
                         .into_iter()
@@ -349,6 +353,7 @@ impl RuntimeConfig {
                         self.file_scan_roots = parsed;
                     }
                 }
+                #[cfg(not(target_os = "macos"))]
                 "file_scan_extra_roots" => {
                     self.file_scan_extra_roots = parse_csv(value)
                         .into_iter()
@@ -1062,6 +1067,19 @@ fn normalize_app_name(value: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn legacy_config_cannot_grant_scan_roots_or_redirect_app_discovery() {
+        let mut config = RuntimeConfig::default();
+        let path = std::env::temp_dir().join(format!("look-grants-{}", std::process::id()));
+        std::fs::write(&path, "file_scan_roots=Desktop,Documents,Downloads\nfile_scan_extra_roots=/private\napp_scan_roots=/Users\nfile_scan_depth=2\n").unwrap();
+        config.apply_from_file(&path);
+        std::fs::remove_file(path).unwrap();
+        assert!(config.file_scan_roots.is_empty() && config.file_scan_extra_roots.is_empty());
+        assert_eq!(config.app_scan_roots, default_app_scan_roots());
+        assert_eq!(config.file_scan_depth, 2);
+    }
 
     #[test]
     fn extra_roots_must_not_nest_with_any_scan_root() {

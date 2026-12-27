@@ -121,6 +121,15 @@ pub extern "C" fn look_connectors_stop() {
     let _ = std::panic::catch_unwind(connectors_api::stop);
 }
 
+/// Only the macOS shell resolves App Sandbox bookmarks. The config parser
+/// cannot grant access, and no file candidate is written to SQLite.
+#[cfg(target_os = "macos")]
+#[unsafe(no_mangle)]
+pub extern "C" fn look_set_indexed_folders(json: *const c_char) {
+    let paths = serde_json::from_str(&state::cstr_to_string(json)).unwrap_or_default();
+    state::set_indexed_folders(paths);
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn look_reload_config() -> bool {
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {

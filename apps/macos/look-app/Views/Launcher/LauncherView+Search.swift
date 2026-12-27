@@ -35,6 +35,7 @@ extension LauncherView {
         let currentQuery = query
         let searchLimit = AppConstants.Launcher.defaultSearchLimit
         let aiEnabled = themeStore.settings.aiEnabled
+        let hasFileIndex = !IndexedFolders.shared.paths.isEmpty
         let searchID = beginSearchRequest()
         searchTask?.cancel()
         searchTask = Task {
@@ -44,15 +45,17 @@ extension LauncherView {
             // File-recall auto-detect: "files I downloaded yesterday", "pdfs this
             // week", "screenshots today". Runs against Look's own index; nil means
             // it was not a file-recall query, so normal search proceeds below.
-            let fileOutcome = await Task.detached(priority: .userInitiated) {
-                bridge.searchFiles(query: currentQuery, limit: searchLimit)
-            }.value
-            guard !Task.isCancelled else { return }
-            if let fileOutcome {
-                publishSearchResults(
-                    fileOutcome.results, searchID: searchID, for: currentQuery,
-                    isFileRecall: true, relaxed: fileOutcome.relaxed)
-                return
+            if hasFileIndex {
+                let fileOutcome = await Task.detached(priority: .userInitiated) {
+                    bridge.searchFiles(query: currentQuery, limit: searchLimit)
+                }.value
+                guard !Task.isCancelled else { return }
+                if let fileOutcome {
+                    publishSearchResults(
+                        fileOutcome.results, searchID: searchID, for: currentQuery,
+                        isFileRecall: true, relaxed: fileOutcome.relaxed)
+                    return
+                }
             }
 
             // Fast path: search the raw query first and paint immediately. The

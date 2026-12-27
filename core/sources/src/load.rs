@@ -188,6 +188,9 @@ pub fn load_dir(dir: &Path) -> Loaded {
 
 fn load_from(dir: &Path, namespace_by_file: bool) -> Loaded {
     let mut loaded = Loaded::default();
+    if !crate::extensions_enabled() {
+        return loaded;
+    }
     let Ok(entries) = fs::read_dir(dir) else {
         return loaded;
     };

@@ -13,8 +13,7 @@ enum LauncherResultKind: String, Codable {
     /// performs its steps rather than opening anything.
     case action
 
-    /// Filesystem targets - the only kinds `Cmd+D`/`Cmd+P`/pick-to-pasteboard
-    /// operate on.
+    /// Filesystem targets that can be picked and copied.
     var isFileOrFolder: Bool {
         self == .file || self == .folder
     }
@@ -80,9 +79,6 @@ extension LauncherResult {
         kind == .clipboard && clipboardImagePath != nil
     }
 
-    var isTrashFolder: Bool {
-        kind == .folder && DeleteTargetLogic.isTrashPath(path, homeDirectory: NSHomeDirectory())
-    }
 }
 
 /// Where the synthesized "open this URL" row sits among the local results.

@@ -120,7 +120,7 @@ enum ShortcutCatalog {
                 ShortcutEntry("main.clearPicks", "Cmd+Shift+P", "Clear all picked items"),
                 ShortcutEntry(
                     "main.trash", "Cmd+D",
-                    "Trash selected file/folder (Trash pin: empty it) or remove the clipboard item"),
+                    "Remove the selected clipboard item or conversation; indexed files are read-only"),
                 ShortcutEntry(
                     "main.actions", "Cmd+K / Ctrl+K",
                     "Open the action menu for the selected row (Cmd+J/K or Ctrl+J/K move, Enter runs)"),

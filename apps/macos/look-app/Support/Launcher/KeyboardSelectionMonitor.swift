@@ -74,9 +74,6 @@ final class KeyboardSelectionMonitor {
         onCancelKill: (@MainActor () -> Void)? = nil,
         killConfirmationActive: @escaping @MainActor () -> Bool = { false },
         onRequestDelete: (@MainActor () -> Void)? = nil,
-        onConfirmDelete: (@MainActor () -> Void)? = nil,
-        onCancelDelete: (@MainActor () -> Void)? = nil,
-        deleteConfirmationActive: @escaping @MainActor () -> Bool = { false },
         onConfirmHideApp: (@MainActor () -> Void)? = nil,
         onCancelHideApp: (@MainActor () -> Void)? = nil,
         hideAppConfirmationActive: @escaping @MainActor () -> Bool = { false },
@@ -303,7 +300,7 @@ final class KeyboardSelectionMonitor {
                 return event
             }
 
-            // Trash the selection. Only in result mode; in command mode it falls
+            // Remove a history item. Only in result mode; in command mode it falls
             // through so the chord keeps any text-editing meaning in the command
             // input.
             if shortcuts.matches(.mainTrash, event), !inCommandMode() {
@@ -427,11 +424,6 @@ final class KeyboardSelectionMonitor {
                     return nil
                 }
 
-                if deleteConfirmationActive() {
-                    onCancelDelete?()
-                    return nil
-                }
-
                 if actionConfirmationActive() {
                     onCancelAction?()
                     return nil
@@ -464,24 +456,6 @@ final class KeyboardSelectionMonitor {
                 }
                 if char == "n" {
                     onCancelKill?()
-                    return nil
-                }
-            }
-
-            if deleteConfirmationActive() {
-                // Enter confirms too - and must be swallowed so it doesn't fall
-                // through to handleSubmit and *open* the file being deleted.
-                if event.keyCode == KeyCode.returnKey || event.keyCode == KeyCode.keypadEnter {
-                    onConfirmDelete?()
-                    return nil
-                }
-                let char = event.charactersIgnoringModifiers?.lowercased()
-                if char == "y" {
-                    onConfirmDelete?()
-                    return nil
-                }
-                if char == "n" {
-                    onCancelDelete?()
                     return nil
                 }
             }

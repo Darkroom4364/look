@@ -354,8 +354,6 @@ extension LauncherView {
         }
         focusRequestToken &+= 1
         isQueryFocused = false
-        // Don't leave a stale Empty Trash confirmation to reappear on next show.
-        pendingEmptyTrashCount = nil
         pendingHideAppResult = nil
         // Levels do not survive a hide (§2.10). Their rows were produced live
         // from a row that may not even exist by the next open, and coming back

@@ -77,9 +77,31 @@ extension ThemeSettingsView {
                         .overlay(themeStore.dividerColor())
                         .padding(.vertical, 4)
 
-                    Text("Indexing")
+                    Text("File indexing")
                         .font(themeStore.uiFont(size: CGFloat(settings.fontSize - 1), weight: .semibold))
                         .foregroundStyle(themeStore.secondaryTextColor())
+
+                    HStack {
+                        Button("Choose Folder…") { selectIndexFolder() }
+                        if indexedFolders.paths.isEmpty {
+                            Text("Off · Apps and settings only")
+                        } else {
+                            Button("Turn Off & Forget Folders") { indexedFolders.disable() }
+                        }
+                    }
+                    settingHint(
+                        "Only selected folders are indexed. Access is read-only. The index stays in memory. Folder changes apply immediately."
+                    )
+                    ForEach(indexedFolders.paths, id: \.self) { path in
+                        RemovablePill(themeStore: themeStore, removeLabel: "Stop indexing \(path)") {
+                            indexedFolders.remove(path)
+                        } label: {
+                            Text(path).lineLimit(1).truncationMode(.middle).help(path)
+                        }
+                    }
+                    if let warning = indexedFolders.warning {
+                        Text(warning).foregroundStyle(themeStore.warningColor())
+                    }
 
                     settingRow("File Scan Depth", hint: "How many directory levels to index") {
                         TextField("4", text: $fileScanDepthInput)
@@ -137,42 +159,6 @@ extension ThemeSettingsView {
                         hint: "Refresh index automatically when launcher opens after file/app changes"
                     ) {
                         Toggle("", isOn: $settings.lazyIndexingEnabled).labelsHidden()
-                    }
-
-                    settingRow("Extra Scan Dirs", alignment: .top) {
-                        Button("Add Directory") {
-                            selectExtraScanDirectory()
-                        }
-                    } trailing: {
-                        VStack(alignment: .leading, spacing: 8) {
-                            if themeStore.extraFileScanRoots.isEmpty {
-                                Text("No extra scan directories")
-                                    .font(themeStore.uiFont(size: CGFloat(settings.fontSize - 2), weight: .regular))
-                                    .foregroundStyle(themeStore.mutedTextColor())
-                            } else {
-                                ScrollView(.horizontal) {
-                                    HStack(spacing: 8) {
-                                        ForEach(themeStore.extraFileScanRoots, id: \.self) { path in
-                                            RemovablePill(themeStore: themeStore, removeLabel: "Remove \(path)") {
-                                                themeStore.removeExtraFileScanRoot(path)
-                                                extraScanDirectoryMessage = nil
-                                            } label: {
-                                                Text(path).lineLimit(1)
-                                            }
-                                        }
-                                    }
-                                }
-                                .scrollIndicators(.hidden)
-                            }
-
-                            if let extraScanDirectoryMessage {
-                                Text(extraScanDirectoryMessage)
-                                    .font(themeStore.uiFont(size: CGFloat(settings.fontSize - 2), weight: .regular))
-                                    .foregroundStyle(themeStore.dangerColor())
-                            }
-
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
 
                     settingRow("Skip Folders", alignment: .top) {
@@ -324,23 +310,20 @@ extension ThemeSettingsView {
         if FilePanel.runModal(panel) == .OK, let url = panel.url {
             withAnimation(Motion.Insert.animation) {
                 themeStore.addExcludedFolderPath(url: url)
+                url.stopAccessingSecurityScopedResource()
             }
         }
     }
 
-    func selectExtraScanDirectory() {
+    func selectIndexFolder() {
         let panel = NSOpenPanel()
-        panel.allowsMultipleSelection = false
+        panel.prompt = "Index Folder"
+        panel.message = "Allow Look Local to read this folder and index its file and folder names until you remove it."
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
+        panel.canCreateDirectories = false
         if FilePanel.runModal(panel) == .OK, let url = panel.url {
-            withAnimation(Motion.Insert.animation) {
-                if let error = themeStore.addExtraFileScanRoot(url: url) {
-                    extraScanDirectoryMessage = error.message
-                } else {
-                    extraScanDirectoryMessage = nil
-                }
-            }
+            indexedFolders.add(url)
         }
     }
 

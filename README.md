@@ -13,19 +13,22 @@ make app-build
 open .build/xcode/Build/Products/Debug/LookLocal.app
 ```
 
-Use Command-Space to toggle the launcher. If Spotlight owns that shortcut, set `launcher_hotkey` in `~/.look-local/config`. Command-comma opens Settings. For an optimized build, run `make app-build XCODE_CONFIG=Release` and use the `Release` directory instead.
+Use Command-Space to toggle the launcher. If Spotlight owns that shortcut, set `launcher_hotkey` in the container's `.look-local/config` (see below). Command-comma opens Settings. For an optimized build, run `make app-build XCODE_CONFIG=Release` and use the `Release` directory instead. Keep signing enabled: App Sandbox depends on the app signature.
 
 Build from source. The upstream Homebrew cask and Nix package install **Look**, not Look Local. Windows and Linux retain upstream behavior; the privacy controls below are macOS only.
 
 ## Privacy controls
 
+**File indexing is off until you choose a folder.** In Settings → Advanced → File indexing, choose a local folder to grant read-only access. Only selected folders are indexed. Names, paths and modification times stay in memory; previews can read contents. Look Local remembers access with app-scoped bookmarks. Remove an individual folder or choose **Turn Off & Forget Folders** to stop watching and discard the file index. Neither legacy scan-root settings nor imported themes authorize scans. Installed app and System Settings discovery still run without a folder grant.
+
 - **AI & web answers** starts off. Turning it on in Settings → Advanced and saving (`online_answers_enabled=true`) allows partial searches to go to DuckDuckGo and other online answer services, even with a local model. Online translation also requires this setting. A copied `ai_enabled=true` does not grant permission.
 - **Clipboard history** starts off, with no polling. Choose text in memory for this session’s clips, or explicitly enable persistent text and images. Persistent history is not encrypted by the app. Switching away from persistent history clears its entries, not backups. Avoid copying secrets while recording.
 - **Activity** starts off. Opt in to record launches and opened URLs for ranking. Turning it back off stops new writes, not existing records. Searches clear on reopening by default.
 - **Weather** requires separate permission for IP geolocation and forecasts. There is no automatic update check or in-app extension marketplace. Login startup is off by default.
-- Explicit actions such as opening a URL, web search (Command-Return) and speed tests can still use the network. This is not a firewall or a sandbox. Local scripts and connectors can run commands as you.
+- **Local scripts, shell commands and connectors** are off by default. Change this in Settings → Extend, then quit and reopen. Only trust extensions that may read selected folders and local app data and use the network.
+- **App Sandbox and Hardened Runtime** are enabled. There is no Finder automation or file deletion. Use Finder to manage files. System controls that depend on Apple Events may be unavailable. macOS still controls access to Contacts and Calendars. The app permits outgoing connections for opt-in services, explicit speed tests and similar actions; it is not a network firewall.
 
-The fork uses `~/.look-local/` for configuration, sources and connectors, and `~/Library/Application Support/LookLocal/` for data. It does not migrate upstream settings or history. File search still indexes names and paths on disk; review scan roots and exclusions in Advanced. AI conversations and remembered facts can be stored locally when you use AI.
+The sandbox home is `~/Library/Containers/io.github.Darkroom4364.LookLocal/Data/`. Inside it, `.look-local/` holds configuration, sources and connectors, and `Library/Application Support/LookLocal/` holds app data. AI conversations and remembered facts can be stored locally when using AI. The sandbox does not import or delete older profiles outside the container. If upgrading, review `~/.look-local/` and `~/Library/Application Support/LookLocal/` separately; an earlier build may have stored file paths there.
 
 ## Development
 

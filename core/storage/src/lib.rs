@@ -432,6 +432,23 @@ impl SqliteStore {
         Ok(())
     }
 
+    /// Retire the pre-sandbox file index, including pinned rows and orphaned
+    /// launch events. Do not disturb app ranking, clips or other user data.
+    pub fn clear_file_index(&mut self) -> StorageResult<()> {
+        let tx = self.write_tx()?;
+        tx.execute(
+            "DELETE FROM usage_events WHERE candidate_id GLOB 'file:*' OR candidate_id GLOB 'folder:*'
+             OR candidate_id IN (SELECT id FROM candidates WHERE kind IN ('file', 'folder'))",
+            [],
+        )?;
+        tx.execute(
+            "DELETE FROM candidates WHERE kind IN ('file', 'folder') OR id GLOB 'file:*' OR id GLOB 'folder:*'",
+            [],
+        )?;
+        tx.commit()?;
+        Ok(())
+    }
+
     pub fn replace_candidates(&mut self, candidates: &[Candidate]) -> StorageResult<()> {
         let tx = self.write_tx()?;
         tx.execute("DELETE FROM usage_events", [])?;
@@ -1484,6 +1501,32 @@ mod tests {
             resolve_web_search("bing"),
             WebSearchTarget::Engine(SearchEngine::Bing)
         );
+    }
+
+    #[test]
+    fn retiring_file_index_drops_file_history_and_preserves_app_ranking() {
+        let mut store = SqliteStore::open_in_memory().unwrap();
+        let rows = [
+            Candidate::new("file:a", CandidateKind::File, "a", "/private/a"),
+            Candidate::new("folder:b", CandidateKind::Folder, "b", "/private/b"),
+            candidate("app:c", "c", "/Applications/C.app"),
+        ];
+        store
+            .upsert_candidates_indexed(&rows, Some(i64::MAX))
+            .unwrap();
+        for row in rows {
+            store.record_usage_event(&row.id, "open").unwrap();
+        }
+        store.clear_file_index().unwrap();
+        let rows = store.load_candidates(None).unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].id.as_ref(), "app:c");
+        assert_eq!(rows[0].use_count, 1);
+        let count: i64 = store
+            .conn
+            .query_row("SELECT COUNT(*) FROM usage_events", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(count, 1);
     }
 
     #[test]

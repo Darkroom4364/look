@@ -6,7 +6,6 @@ extension LauncherView {
     /// key alone instead of swallowing it into a no-op.
     func hideSelectedApp() -> Bool {
         guard !isCommandMode, !appUIState.showsThemeSettings, !showsHelpScreen else { return false }
-        guard pendingEmptyTrashCount == nil else { return false }
 
         guard let selectedResultID,
             let selected = displayedResults.first(where: { $0.id == selectedResultID }),

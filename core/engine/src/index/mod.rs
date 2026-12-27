@@ -44,7 +44,9 @@ pub fn discover_candidates_stream_scoped(
     let (tx, rx) = mpsc::sync_channel(INDEX_CHANNEL_CAPACITY);
     let config = config.clone();
     let producer_handle = thread::spawn(move || {
-        let files_handle = if scope.files {
+        let files_handle = if scope.files
+            && (!config.file_scan_roots.is_empty() || !config.file_scan_extra_roots.is_empty())
+        {
             let files_config = config.clone();
             let files_tx = tx.clone();
             Some(thread::spawn(move || {

@@ -181,11 +181,7 @@ jobs:
             exit 1
           fi
 
-          # Re-sign with --options runtime (Hardened Runtime, required for
-          # notarization). The Apple Events entitlement MUST be re-applied here:
-          # `codesign --force` drops the entitlements xcodebuild embedded, and
-          # without it the notarized build can't automate Finder to empty the
-          # Trash (macOS returns errAEEventNotPermitted, no consent prompt).
+          # Re-signing drops the build's sandbox unless entitlements are re-applied.
           ENTITLEMENTS_PATH="apps/macos/look-app/Look.entitlements"
           codesign --force --deep --options runtime --timestamp \
             --entitlements "$ENTITLEMENTS_PATH" \
@@ -203,7 +199,10 @@ jobs:
           import sys
 
           REQUIRED = (
-              "com.apple.security.automation.apple-events",
+              "com.apple.security.app-sandbox",
+              "com.apple.security.files.user-selected.read-only",
+              "com.apple.security.files.bookmarks.app-scope",
+              "com.apple.security.network.client",
               "com.apple.security.personal-information.calendars",
               "com.apple.security.personal-information.addressbook",
           )
@@ -216,6 +215,9 @@ jobs:
           disabled = [key for key in REQUIRED if signed.get(key) is not True]
           if disabled:
               sys.exit("missing or disabled after signing: " + ", ".join(disabled))
+          unexpected = sorted(set(signed) - set(REQUIRED))
+          if unexpected:
+              sys.exit("unapproved release entitlements: " + ", ".join(unexpected))
           PY
 
           rm -f "$ZIP_PATH"

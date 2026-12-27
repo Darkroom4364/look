@@ -3,7 +3,6 @@
 set -eu
 
 APP="${LOOK_DEV_APP:-/Applications/Look Local Dev.app}"
-CONFIG="${LOOK_DEV_CONFIG:-$HOME/.look-local/config.dev}"
 
 if [ ! -d "$APP" ]; then
     echo "lookdev: $APP is not installed. Run: make app-install-dev" >&2
@@ -11,9 +10,9 @@ if [ ! -d "$APP" ]; then
 fi
 
 if [ "$#" -eq 0 ]; then
-    exec open --env "LOOK_LOCAL_CONFIG_PATH=$CONFIG" -a "$APP"
+    exec open -a "$APP"
 fi
 
 # The binary, not `open --args`: LaunchServices would activate the running
 # instance instead of starting a process that can read the arguments.
-exec env LOOK_LOCAL_CONFIG_PATH="$CONFIG" "$APP/Contents/MacOS/LookLocal" "$@"
+exec "$APP/Contents/MacOS/LookLocal" "$@"

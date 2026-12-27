@@ -35,7 +35,7 @@ struct ThemeSettingsView: View {
     @State var fileScanLimitError: String?
     @State var webSearchURLInput = ""
     @State var webSearchCustomPicked = false
-    @State var extraScanDirectoryMessage: String?
+    @ObservedObject var indexedFolders = IndexedFolders.shared
     @State var showFreshConfigConfirm = false
     @State var freshConfigMessage: String?
     @State var localKeyMonitor: Any?

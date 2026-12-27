@@ -62,12 +62,7 @@ struct ResultPreviewView: View {
     /// Activating a row of the Cmd+K menu, which is not the same as running it:
     /// a target with a `confirm` asks first.
     var onActivateActionMenuRow: (QuickActionDescriptor) -> Void = { _ in }
-    /// Bumped by Look's own trash and empty actions, so the card re-reads a
-    /// count the path alone cannot tell it has changed.
-    var trashRefreshTick: Int = 0
-
     @State private var folderListing: FolderListing?
-    @State private var trashItemCount: Int?
     /// Summed in the background: a bundle is a directory, so reading it on
     /// selection would stall the list on a large app.
     /// Tagged with its path so another app's total never shows for a frame.
@@ -131,10 +126,6 @@ struct ResultPreviewView: View {
     private var isSetting: Bool {
         result.isSettingsRow
     }
-
-    /// The pinned Trash quick folder is TCC-protected, so it can't be listed
-    /// like a normal folder - it gets a Finder-backed summary instead.
-    private var isTrash: Bool { result.isTrashFolder }
 
     private func folderCountText(_ listing: FolderListing) -> String? {
         var parts: [String] = []
@@ -445,16 +436,7 @@ struct ResultPreviewView: View {
                         HStack(spacing: 6) {
                             KindBadge(kind: isSetting ? KindBadge.setting : result.kind.rawValue)
                             if result.kind == .folder {
-                                if isTrash {
-                                    if let trashItemCount {
-                                        Text("\(trashItemCount) item\(trashItemCount == 1 ? "" : "s")")
-                                            .font(
-                                                themeStore.uiFont(
-                                                    size: CGFloat(themeStore.settings.fontSize - 2), weight: .regular)
-                                            )
-                                            .foregroundStyle(themeStore.secondaryTextColor())
-                                    }
-                                } else if let listing = folderListing,
+                                if let listing = folderListing,
                                     let counts = folderCountText(listing)
                                 {
                                     Text(counts)
@@ -491,11 +473,7 @@ struct ResultPreviewView: View {
                         }
 
                         if result.kind == .folder {
-                            if isTrash {
-                                TrashSummaryView(itemCount: trashItemCount, themeStore: themeStore)
-                            } else {
-                                FolderPreviewView(path: result.path, listing: folderListing)
-                            }
+                            FolderPreviewView(path: result.path, listing: folderListing)
                         }
 
                         if let version = info.version {
@@ -533,24 +511,8 @@ struct ResultPreviewView: View {
                 else { return }
                 bundleSize = (bundlePath, bytes)
             }
-            // The count has three reasons to change: this row being previewed,
-            // Look emptying or filling the Trash, and the window coming back.
-            // Finder is scripted off the main thread and never prompts, so a
-            // preview cannot stall the UI or pop a permission dialog.
-            .task(id: isTrash ? "trash-\(trashRefreshTick)-\(quickActionsRevealToken)" : "") {
-                guard isTrash else {
-                    trashItemCount = nil
-                    return
-                }
-                let count = await EmptyTrashCommand.itemCountInBackgroundWithoutPrompt()
-                if Task.isCancelled { return }
-                // nil is "could not read", not "empty": keep the last count.
-                if let count { trashItemCount = count }
-            }
             .task(id: result.kind == .folder ? result.path : "") {
-                // Don't list ~/.Trash (TCC) and don't prompt for Automation
-                // just by previewing - only show a count if already granted.
-                guard result.kind == .folder, !isTrash else {
+                guard result.kind == .folder else {
                     folderListing = nil
                     return
                 }

@@ -14,7 +14,7 @@ use std::path::Path;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc;
-use std::sync::{Mutex, OnceLock, RwLock};
+use std::sync::{Arc, LazyLock, Mutex, OnceLock, RwLock};
 use std::thread;
 use std::time::Instant;
 
@@ -25,8 +25,16 @@ static INDEX_WATCHER_BOOTSTRAP_STARTED: OnceLock<()> = OnceLock::new();
 static INDEX_REFRESH_IN_PROGRESS: AtomicBool = AtomicBool::new(false);
 static INDEX_CHANGE_VERSION: AtomicU64 = AtomicU64::new(0);
 static INDEX_CLEARED_VERSION: AtomicU64 = AtomicU64::new(0);
-static INDEX_WATCHER_CONTROL: OnceLock<Mutex<Option<mpsc::Sender<WatcherMessage>>>> =
-    OnceLock::new();
+struct WatcherControl {
+    stop: mpsc::Sender<WatcherMessage>,
+    thread: thread::JoinHandle<()>,
+}
+
+static INDEX_WATCHER_CONTROL: Mutex<Option<WatcherControl>> = Mutex::new(None);
+
+// A new Arc is a new grant generation, even when a directory is removed
+// and immediately added back. Never publish a scan for an expired grant.
+static INDEXED_FOLDERS: LazyLock<RwLock<Arc<Vec<String>>>> = LazyLock::new(Default::default);
 
 /// Filesystem events and the stop sentinel share one channel so the watcher
 /// thread blocks on `recv` instead of polling a separate stop channel on a
@@ -109,15 +117,89 @@ pub(crate) fn with_engine_mut<T>(f: impl FnOnce(&mut QueryEngine) -> T) -> T {
     f(&mut guard)
 }
 
-pub(crate) fn refresh_engine_cache() {
-    if let Some(lock) = ENGINE_CACHE.get() {
-        let path = default_db_path();
-        if let Ok(engine) = QueryEngine::from_sqlite(path) {
-            let mut guard = lock
-                .write()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
-            *guard = engine;
+fn indexed_folders() -> Arc<Vec<String>> {
+    INDEXED_FOLDERS
+        .read()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone()
+}
+
+#[cfg(target_os = "macos")]
+pub(crate) fn set_indexed_folders(paths: Vec<String>) {
+    {
+        let mut current = INDEXED_FOLDERS.write().unwrap_or_else(|e| e.into_inner());
+        if **current == paths {
+            return;
         }
+        *current = Arc::new(paths);
+        if let Some(cache) = ENGINE_CACHE.get() {
+            // Revoke cached rows before Swift releases its security scopes.
+            cache
+                .write()
+                .unwrap_or_else(|e| e.into_inner())
+                .clear_session_files();
+        }
+    }
+    if ENGINE_CACHE.get().is_some() {
+        restart_index_watchers();
+        thread::spawn(refresh_engine_cache);
+    }
+}
+
+fn persistent_engine() -> Result<QueryEngine, look_storage::StorageError> {
+    #[cfg(not(target_os = "macos"))]
+    return QueryEngine::from_sqlite(default_db_path());
+
+    #[cfg(target_os = "macos")]
+    {
+        // Never hydrate legacy files, even if the database was locked when
+        // startup attempted to retire them.
+        let mut rows = look_storage::SqliteStore::open(default_db_path())?.load_candidates(None)?;
+        rows.retain(|row| {
+            use look_indexing::{CandidateIdKind, CandidateKind};
+            !matches!(row.kind, CandidateKind::File | CandidateKind::Folder)
+                && (!row.id.starts_with(CandidateIdKind::PREFIX_SOURCE)
+                    || look_sources::extensions_enabled())
+        });
+        Ok(QueryEngine::new_with_config(
+            rows,
+            &RuntimeConfig::load_cached(),
+        ))
+    }
+}
+
+pub(crate) fn refresh_engine_cache() {
+    let Some(lock) = ENGINE_CACHE.get() else {
+        return;
+    };
+    let folders = indexed_folders();
+    let Ok(mut engine) = persistent_engine() else {
+        return;
+    };
+    if !folders.is_empty() {
+        let mut config = RuntimeConfig::load_cached();
+        config.file_scan_roots.clone_from(&folders);
+        let (rx, worker) = look_engine::index::discover_candidates_stream_scoped(
+            &config,
+            BootstrapScope::FILES_ONLY,
+        )
+        .into_parts();
+        for candidate in rx {
+            if !Arc::ptr_eq(
+                &folders,
+                &INDEXED_FOLDERS.read().unwrap_or_else(|e| e.into_inner()),
+            ) {
+                return;
+            }
+            engine.push_session_file(candidate);
+        }
+        if worker.join().is_err() {
+            return;
+        }
+    }
+    let current = INDEXED_FOLDERS.read().unwrap_or_else(|e| e.into_inner());
+    if Arc::ptr_eq(&current, &folders) {
+        *lock.write().unwrap_or_else(|e| e.into_inner()) = engine;
     }
 }
 
@@ -152,7 +234,11 @@ pub(crate) fn clear_index_dirty() {
 
 #[cfg(test)]
 pub(crate) fn stop_index_watchers_for_test() {
-    stop_index_watchers();
+    stop_index_watchers(
+        &mut INDEX_WATCHER_CONTROL
+            .lock()
+            .unwrap_or_else(|e| e.into_inner()),
+    );
 }
 
 /// Blocks until any background index refresh has finished.
@@ -188,7 +274,10 @@ pub(crate) fn wait_for_index_refresh_for_test() {
 }
 
 pub(crate) fn restart_index_watchers() {
-    stop_index_watchers();
+    let mut control = INDEX_WATCHER_CONTROL
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    stop_index_watchers(&mut control);
 
     let config = RuntimeConfig::load_cached();
     if !config.lazy_indexing_enabled {
@@ -199,6 +288,7 @@ pub(crate) fn restart_index_watchers() {
     let mut roots = config.app_scan_roots;
     roots.extend(config.file_scan_roots);
     roots.extend(config.file_scan_extra_roots);
+    roots.extend(indexed_folders().iter().cloned());
     roots.sort();
     roots.dedup();
 
@@ -213,15 +303,8 @@ pub(crate) fn restart_index_watchers() {
     }
 
     let (event_tx, event_rx) = mpsc::channel::<WatcherMessage>();
-    let control = INDEX_WATCHER_CONTROL.get_or_init(|| Mutex::new(None));
-    {
-        let mut guard = control
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        *guard = Some(event_tx.clone());
-    }
-
-    thread::spawn(move || {
+    let stop = event_tx.clone();
+    let thread = thread::spawn(move || {
         let mut watcher = match RecommendedWatcher::new(
             move |result| {
                 let _ = event_tx.send(WatcherMessage::Event(result));
@@ -273,6 +356,7 @@ pub(crate) fn restart_index_watchers() {
             }
         }
     });
+    *control = Some(WatcherControl { stop, thread });
 }
 
 fn request_background_index_refresh_internal() -> bool {
@@ -444,8 +528,14 @@ pub(crate) fn cstr_to_string(ptr: *const c_char) -> String {
 
 fn engine_cache() -> &'static RwLock<QueryEngine> {
     let cache = ENGINE_CACHE.get_or_init(|| {
-        let path = default_db_path();
-        let engine = QueryEngine::from_sqlite(&path).unwrap_or_else(|_| QueryEngine::demo_seed());
+        #[cfg(target_os = "macos")]
+        if look_storage::SqliteStore::open(default_db_path())
+            .and_then(|mut store| store.clear_file_index())
+            .is_err()
+        {
+            log_error("Could not retire the file index");
+        }
+        let engine = persistent_engine().unwrap_or_default();
         RwLock::new(engine)
     });
     start_background_bootstrap_refresh();
@@ -487,14 +577,10 @@ fn start_index_watcher_bootstrap() {
     let _ = INDEX_WATCHER_BOOTSTRAP_STARTED.get_or_init(restart_index_watchers);
 }
 
-fn stop_index_watchers() {
-    if let Some(control) = INDEX_WATCHER_CONTROL.get() {
-        let mut guard = control
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        if let Some(tx) = guard.take() {
-            let _ = tx.send(WatcherMessage::Stop);
-        }
+fn stop_index_watchers(control: &mut Option<WatcherControl>) {
+    if let Some(control) = control.take() {
+        let _ = control.stop.send(WatcherMessage::Stop);
+        let _ = control.thread.join();
     }
 }
 

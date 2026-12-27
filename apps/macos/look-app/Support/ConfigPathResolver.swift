@@ -3,13 +3,15 @@ import Foundation
 
 enum ConfigPathResolver {
     static let productionBundleIdentifier = "io.github.Darkroom4364.LookLocal"
-    private static let home = URL(fileURLWithPath: ProcessInfo.processInfo.environment["HOME"] ?? NSHomeDirectory())
+    // Foundation resolves this to the sandbox container, unlike an inherited
+    // shell HOME. Neither config nor executables can be redirected by the CLI.
+    private static let home = URL(fileURLWithPath: NSHomeDirectory(), isDirectory: true)
+    nonisolated static let extensionsKey = "privacy.allowLocalExtensions"
+    nonisolated static let extensionsEnabled = UserDefaults.standard.bool(forKey: extensionsKey)
     static let dataDirectory = home.appendingPathComponent("Library/Application Support/LookLocal", isDirectory: true)
     private static let configDirectory = home.appendingPathComponent(".look-local", isDirectory: true)
 
     static func resolvedPath() -> String {
-        let override = ProcessInfo.processInfo.environment["LOOK_LOCAL_CONFIG_PATH"]
-        if let override, !override.isEmpty { return override }
         return configDirectory.appendingPathComponent(AppVersion.isDevBuild ? "config.dev" : "config").path
     }
 
@@ -26,6 +28,8 @@ enum ConfigPathResolver {
             }
         }
         let paths = [
+            "HOME": home.path,
+            "LOOK_DISABLE_EXTENSIONS": extensionsEnabled ? "0" : "1",
             "LOOK_CONFIG_PATH": config,
             "LOOK_DB_PATH": dataDirectory.appendingPathComponent("look.db").path,
             "LOOK_SOURCES_DIR": configDirectory.appendingPathComponent("sources").path,

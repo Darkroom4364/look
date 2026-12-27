@@ -361,16 +361,11 @@ extension LauncherView {
                     deleteClipboardResult(resultID: selected.id)
                     return
                 }
-                requestDeleteSelection()
-            },
-            onConfirmDelete: { [self] in
-                confirmDeleteSelection()
-            },
-            onCancelDelete: { [self] in
-                cancelDeleteSelection()
-            },
-            deleteConfirmationActive: { [self] in
-                pendingEmptyTrashCount != nil
+                if isLauncherIdle, isProcessQuery, selectedProcessPID != nil {
+                    killSelectedProcess()
+                } else if selected?.kind.isFileOrFolder == true {
+                    showBanner("Read-only access. Manage files in Finder.", style: .info, duration: 1.8)
+                }
             },
             onConfirmHideApp: { [self] in
                 confirmHideSelectedApp()

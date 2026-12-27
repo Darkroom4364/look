@@ -362,6 +362,9 @@ fn posix_shell(configured: &str) -> &str {
 /// all where there is no POSIX shell to read it.
 #[cfg(unix)]
 fn shell_command(step: &str) -> Result<Command, String> {
+    if !crate::extensions_enabled() {
+        return Err("Scripts are disabled in Settings → Extend".into());
+    }
     let configured = std::env::var("SHELL").unwrap_or_default();
     let mut command = Command::new(posix_shell(&configured));
     command

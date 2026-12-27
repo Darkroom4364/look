@@ -62,12 +62,23 @@ fn walk_files(
         return;
     }
 
+    // WalkBuilder otherwise follows a symlink supplied as the root, even
+    // when following child links is disabled.
+    #[cfg(target_os = "macos")]
+    if !std::fs::symlink_metadata(path).is_ok_and(|m| m.is_dir()) {
+        return;
+    }
+
     let mut walker = WalkBuilder::new(path);
     let root_path = path.to_string();
     let exclude_paths = config.file_exclude_paths.clone();
     let skip_dir_names = config.skip_dir_names.clone();
+    // Do not open per-directory ignore files (which may themselves be links).
+    #[cfg(target_os = "macos")]
+    walker.ignore(false);
     walker
         .hidden(false)
+        .follow_links(false)
         .git_ignore(false)
         .git_global(false)
         .git_exclude(false)
@@ -123,10 +134,12 @@ fn walk_files(
             continue;
         };
 
-        // One stat per entry, reused for both kind and mtime. `fs::metadata`
-        // follows symlinks, matching the old `Path::is_dir`/`is_file` calls,
-        // which each did their own separate stat on top of the mtime read.
-        let Ok(metadata) = std::fs::metadata(&path_buf) else {
+        // A link inside a grant is not permission to stat or preview its target.
+        #[cfg(target_os = "macos")]
+        let metadata = std::fs::symlink_metadata(&path_buf);
+        #[cfg(not(target_os = "macos"))]
+        let metadata = std::fs::metadata(&path_buf);
+        let Ok(metadata) = metadata else {
             continue;
         };
         let modified_at = modified_unix_s(Some(&metadata));
@@ -144,7 +157,9 @@ fn walk_files(
             let mut candidate = Candidate::new(&key, CandidateKind::Folder, name, path_str);
             candidate.subtitle = Some(CandidateKind::Folder.as_str().into());
             candidate.fs_modified_at_unix_s = modified_at;
-            let _ = tx.send(candidate);
+            if tx.send(candidate).is_err() {
+                return;
+            }
             continue;
         }
 
@@ -167,7 +182,9 @@ fn walk_files(
             let mut candidate = Candidate::new(&key, CandidateKind::File, name, path_str);
             candidate.subtitle = Some(CandidateKind::File.as_str().into());
             candidate.fs_modified_at_unix_s = modified_at;
-            let _ = tx.send(candidate);
+            if tx.send(candidate).is_err() {
+                return;
+            }
         }
     }
 }
@@ -284,6 +301,32 @@ mod tests {
             "C:/Users/demo/Downloads/cache/a.txt",
             &excludes
         ));
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn file_access_requires_explicit_roots_and_ignores_links() {
+        let base = temp_path("folder-grants");
+        let allowed = base.join("selected");
+        std::fs::create_dir_all(&allowed).unwrap();
+        std::fs::write(allowed.join("visible.txt"), "ok").unwrap();
+        std::fs::write(base.join("private.txt"), "outside").unwrap();
+        std::os::unix::fs::symlink(base.join("private.txt"), allowed.join("link.txt")).unwrap();
+        std::os::unix::fs::symlink(&base, allowed.join("escape")).unwrap();
+        let mut config = RuntimeConfig::default();
+        let scan = |config: &RuntimeConfig| {
+            let (tx, rx) = mpsc::sync_channel(16);
+            discover_local_files_and_folders(config, tx);
+            rx.into_iter()
+                .map(|c| c.title.into_string())
+                .collect::<Vec<_>>()
+        };
+        assert!(scan(&config).is_empty());
+        config.file_scan_roots = vec![allowed.to_string_lossy().into_owned()];
+        assert_eq!(scan(&config), ["visible.txt"]);
+        config.file_scan_roots = vec![allowed.join("escape").to_string_lossy().into_owned()];
+        assert!(scan(&config).is_empty());
+        std::fs::remove_dir_all(base).unwrap();
     }
 
     #[test]

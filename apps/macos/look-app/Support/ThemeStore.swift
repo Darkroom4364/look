@@ -42,8 +42,6 @@ final class ThemeStore: ObservableObject {
     }
 
     @Published private(set) var excludedFolderPaths: [String] = []
-    @Published private(set) var fileScanRoots: [String] = []
-    @Published private(set) var extraFileScanRoots: [String] = []
 
     /// `hints_enabled`: the hint line and the author link. Config only, so
     /// it lives beside `settings` rather than in its saved blob.
@@ -54,26 +52,6 @@ final class ThemeStore: ObservableObject {
     /// Written on each pin, not on Save Config, so kept outside `settings`.
     @Published private(set) var pinnedAppIDs: [String] = []
     @Published private(set) var barScript = ""
-
-    enum AddExtraScanRootError: Error {
-        case notDirectory
-        case alreadyIncluded
-        case overlapsExistingRoot(String)
-        case riskySystemRoot
-
-        var message: String {
-            switch self {
-            case .notDirectory:
-                return "Please select a directory"
-            case .alreadyIncluded:
-                return "Directory is already covered by scan roots"
-            case .overlapsExistingRoot(let path):
-                return "Overlaps with existing root: \(path)"
-            case .riskySystemRoot:
-                return "Refusing risky system root (/, /System, /Library, /private)"
-            }
-        }
-    }
 
     private let defaultsKey = "look.theme.settings"
     private var applyingConfig = false
@@ -264,11 +242,9 @@ final class ThemeStore: ObservableObject {
             key: "file_exclude_paths",
             value: ConfigFileLines.renderList(excludedFolderPaths)
         )
-        ConfigFileLines.upsert(
-            &lines,
-            key: "file_scan_extra_roots",
-            value: ConfigFileLines.renderList(extraFileScanRoots)
-        )
+        for key in ["app_scan_roots", "file_scan_roots", "file_scan_extra_roots"] {
+            ConfigFileLines.remove(&lines, key: key)
+        }
         ConfigFileLines.upsert(&lines, key: "backend_log_level", value: settings.backendLogLevel.rawValue)
         ConfigFileLines.upsert(&lines, key: "launch_at_login", value: settings.launchAtLogin ? "true" : "false")
 
@@ -436,7 +412,7 @@ final class ThemeStore: ObservableObject {
         }
 
         let bookmark = try? url.bookmarkData(
-            options: .withSecurityScope,
+            options: [.withSecurityScope, .securityScopeAllowOnlyReadAccess],
             includingResourceValuesForKeys: nil,
             relativeTo: nil
         )
@@ -460,43 +436,6 @@ final class ThemeStore: ObservableObject {
     func removeExcludedFolderPath(_ path: String) {
         let normalizedPath = normalizeExcludedFolderPath(path)
         excludedFolderPaths.removeAll { $0 == normalizedPath }
-    }
-
-    @discardableResult
-    func addExtraFileScanRoot(url: URL) -> AddExtraScanRootError? {
-        let normalizedPath = normalizeFileScanRootPath(url.path)
-        guard !normalizedPath.isEmpty else {
-            return .notDirectory
-        }
-
-        var isDirectory = ObjCBool(false)
-        guard FileManager.default.fileExists(atPath: normalizedPath, isDirectory: &isDirectory), isDirectory.boolValue
-        else {
-            return .notDirectory
-        }
-
-        if isRiskyRoot(normalizedPath) {
-            return .riskySystemRoot
-        }
-
-        if fileScanRoots.contains(where: { pathContains($0, normalizedPath) || pathContains(normalizedPath, $0) }) {
-            return .alreadyIncluded
-        }
-
-        if let overlap = extraFileScanRoots.first(where: {
-            pathContains($0, normalizedPath) || pathContains(normalizedPath, $0)
-        }) {
-            return .overlapsExistingRoot(overlap)
-        }
-
-        extraFileScanRoots.append(normalizedPath)
-        extraFileScanRoots.sort { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
-        return nil
-    }
-
-    func removeExtraFileScanRoot(_ path: String) {
-        let normalizedPath = normalizeFileScanRootPath(path)
-        extraFileScanRoots.removeAll { $0 == normalizedPath }
     }
 
     deinit {
@@ -536,8 +475,6 @@ final class ThemeStore: ObservableObject {
         // This ensures the app remains functional even with corrupted config.
 
         excludedFolderPaths = []
-        fileScanRoots = defaultFileScanRoots()
-        extraFileScanRoots = []
         settings.shortcutBindings = [:]
         hintsEnabled = true
         searchPlaceholder = ""
@@ -664,13 +601,6 @@ final class ThemeStore: ObservableObject {
                 }
             case "file_exclude_paths":
                 excludedFolderPaths = parseExcludedFolderPaths(value)
-            case "file_scan_roots":
-                let parsed = parseFileScanRootPaths(value)
-                if !parsed.isEmpty {
-                    fileScanRoots = parsed
-                }
-            case "file_scan_extra_roots":
-                extraFileScanRoots = parseFileScanRootPaths(value)
             case "backend_log_level":
                 if let parsed = parseBackendLogLevel(value) {
                     settings.backendLogLevel = parsed
@@ -908,50 +838,6 @@ final class ThemeStore: ObservableObject {
         return URL(fileURLWithPath: expanded).standardizedFileURL.path
     }
 
-    private func parseFileScanRootPaths(_ value: String) -> [String] {
-        var seen = Set<String>()
-        var paths: [String] = []
-        for token in ConfigFileLines.parseList(value) {
-            let normalized = normalizeFileScanRootPath(token)
-            if normalized.isEmpty || seen.contains(normalized) {
-                continue
-            }
-            seen.insert(normalized)
-            paths.append(normalized)
-        }
-        return paths.sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
-    }
-
-    private func normalizeFileScanRootPath(_ value: String) -> String {
-        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
-        if trimmed.isEmpty {
-            return ""
-        }
-        let expanded = expandConfigLikePath(trimmed)
-        return URL(fileURLWithPath: expanded).standardizedFileURL.path
-    }
-
-    private func defaultFileScanRoots() -> [String] {
-        let home = NSHomeDirectory()
-        let defaults = ["Desktop", "Documents", "Downloads"]
-        return defaults.map { URL(fileURLWithPath: home).appendingPathComponent($0).standardizedFileURL.path }
-    }
-
-    private func isRiskyRoot(_ path: String) -> Bool {
-        let riskyRoots = ["/", "/System", "/Library", "/private"]
-        return riskyRoots.contains(where: { $0 == path })
-    }
-
-    private func pathContains(_ candidateRoot: String, _ path: String) -> Bool {
-        let root = URL(fileURLWithPath: candidateRoot).standardizedFileURL.path
-        let target = URL(fileURLWithPath: path).standardizedFileURL.path
-        if root == target {
-            return true
-        }
-        let normalizedRoot = root.hasSuffix("/") ? root : root + "/"
-        return target.hasPrefix(normalizedRoot)
-    }
-
     private func expandConfigLikePath(_ value: String) -> String {
         let home = NSHomeDirectory()
         if value == "~" {
@@ -1007,12 +893,10 @@ final class ThemeStore: ObservableObject {
         # Generated on first launch. Edit values and press Cmd+Shift+; to reload.
 
         # Backend indexing
-        app_scan_roots=/Applications,/System/Applications,/System/Applications/Utilities,/System/Library/CoreServices/Applications,/System/Library/CoreServices/Finder.app/Contents/Applications
+        # Grant read-only folder access in Advanced. Plaintext scan roots are ignored.
         app_scan_depth=3
         app_exclude_paths=
         app_exclude_names=
-        file_scan_roots=Desktop,Documents,Downloads
-        file_scan_extra_roots=
         file_scan_depth=4
         file_scan_limit=8000
         file_exclude_paths=

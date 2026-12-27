@@ -38,9 +38,7 @@ DEV_SIGN_IDENTITY ?= $(or $(shell security find-identity -v -p codesigning 2>/de
 	| sed -n 's/.*"\(Developer ID Application:[^"]*\)".*/\1/p' | head -1),-)
 LOG_PREDICATE ?= process == "$(APP_PROCESS)"
 
-REAL_DB_PATH := $(HOME)/Library/Application Support/LookLocal/look.db
-DEV_CONFIG_PATH ?= $(HOME)/.look-local/config.dev
-DEV_OPEN_ENV = env LOOK_LOCAL_CONFIG_PATH="$(DEV_CONFIG_PATH)" LOOK_DEV_HINT=1
+REAL_DB_PATH := $(HOME)/Library/Containers/$(APP_ID)/Data/Library/Application Support/LookLocal/look.db
 
 RUST_FMT_MANIFESTS := core/Cargo.toml bridge/ffi/Cargo.toml apps/linows/Cargo.toml
 
@@ -69,7 +67,6 @@ help:
 	@printf "  make dev-cli      - install the lookdev command (done by app-install-dev)\n"
 	@printf "  make app-logs     - stream app logs (predicate: $(LOG_PREDICATE))\n"
 	@printf "  make app-logs-all - stream all logs for process Look\n"
-	@printf "  (override config) make app-run DEV_CONFIG_PATH=\"$$HOME/.look-local/config.qa\"\n\n"
 	@printf "database\n"
 	@printf "  make db-path      - print real db path\n"
 	@printf "  make db-status    - inspect candidates/usage tables\n"
@@ -135,8 +132,7 @@ app-stop:
 	@pkill -x "$(APP_PROCESS)" >/dev/null 2>&1 || true
 
 app-run: app-build app-stop app-ensure-bundle
-	@echo "Opening local app with config: $(DEV_CONFIG_PATH)"
-	@$(DEV_OPEN_ENV) open -n "$(APP_BUNDLE)"
+	@open -n --env LOOK_DEV_HINT=1 "$(APP_BUNDLE)"
 
 app-install-dev: app-build app-ensure-bundle
 	@echo "Installing side-by-side dev app: $(DEV_APP_INSTALL_BUNDLE)"
@@ -150,9 +146,8 @@ app-install-dev: app-build app-ensure-bundle
 	@# update-available notice be exercised in dev builds.
 	@plutil -replace CFBundleShortVersionString -string "0.0" "$(DEV_APP_INSTALL_BUNDLE)/Contents/Info.plist"
 	@plutil -replace CFBundleVersion -string "0" "$(DEV_APP_INSTALL_BUNDLE)/Contents/Info.plist"
-	@# Keep the Apple Events entitlement (Empty Trash via Finder) the re-sign
-	@# would otherwise strip, so dev matches the notarized release.
-	@codesign --force --sign "$(DEV_SIGN_IDENTITY)" --deep \
+	@# Preserve the sandbox and Hardened Runtime under the development identity.
+	@codesign --force --sign "$(DEV_SIGN_IDENTITY)" --options runtime --deep \
 		--entitlements apps/macos/look-app/Look.entitlements \
 		"$(DEV_APP_INSTALL_BUNDLE)" >/dev/null
 	@"$(LSREGISTER)" -f "$(DEV_APP_INSTALL_BUNDLE)" >/dev/null
@@ -168,8 +163,7 @@ dev-cli:
 	case ":$$PATH:" in *":$$dir:"*) ;; *) echo "Add to PATH: export PATH=\"$$dir:\$$PATH\"" ;; esac
 
 app-run-dev: app-install-dev app-stop
-	@echo "Opening side-by-side dev app with config: $(DEV_CONFIG_PATH)"
-	@$(DEV_OPEN_ENV) open -a "$(DEV_APP_INSTALL_BUNDLE)"
+	@open --env LOOK_DEV_HINT=1 -a "$(DEV_APP_INSTALL_BUNDLE)"
 
 app-uninstall-dev:
 	@echo "Removing side-by-side dev app: $(DEV_APP_INSTALL_BUNDLE)"

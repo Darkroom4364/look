@@ -12,6 +12,7 @@ extension ThemeSettingsView {
 
 struct ExtendSettingsTab: View {
     @EnvironmentObject private var themeStore: ThemeStore
+    @AppStorage(ConfigPathResolver.extensionsKey) private var extensionsEnabled = false
 
     /// The three states this screen has. An unread inventory must not render
     /// as an empty one: every message below is a claim about what is installed,
@@ -59,15 +60,28 @@ struct ExtendSettingsTab: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Metrics.sectionSpacing) {
-                switch reading {
-                case .pending:
-                    EmptyView()
-                case .unreadable:
-                    Text("Could not read what is installed.")
-                        .font(themeStore.uiFont(size: CGFloat(themeStore.settings.fontSize - 2), weight: .regular))
-                        .foregroundStyle(themeStore.warningColor())
-                case .ready(let inventory):
-                    sections(of: inventory)
+                Toggle("Allow local scripts, shell commands and connectors", isOn: $extensionsEnabled)
+                Text(
+                    "Only enable code you trust. Extensions can read selected folders and app data, and can use the network."
+                )
+                .foregroundStyle(themeStore.warningColor())
+                .fixedSize(horizontal: false, vertical: true)
+                if extensionsEnabled != ConfigPathResolver.extensionsEnabled {
+                    Text(
+                        "Restart Look Local to apply this change. Current access: \(ConfigPathResolver.extensionsEnabled ? "on" : "off")."
+                    )
+                }
+                if ConfigPathResolver.extensionsEnabled {
+                    switch reading {
+                    case .pending:
+                        EmptyView()
+                    case .unreadable:
+                        Text("Could not read what is installed.")
+                            .font(themeStore.uiFont(size: CGFloat(themeStore.settings.fontSize - 2), weight: .regular))
+                            .foregroundStyle(themeStore.warningColor())
+                    case .ready(let inventory):
+                        sections(of: inventory)
+                    }
                 }
                 if let failure {
                     Text(failure)
@@ -78,7 +92,9 @@ struct ExtendSettingsTab: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .task(id: reloads) { await read() }
+        .task(id: reloads) {
+            if ConfigPathResolver.extensionsEnabled { await read() }
+        }
         // Reloading is how an edit made from here takes effect, so the list
         // has to follow it. Otherwise Edit, save, reload leaves the problems
         // you just fixed still on screen.
@@ -111,10 +127,6 @@ struct ExtendSettingsTab: View {
             declarations.filter { !$0.fromApp },
             empty: "Nothing declared yet."
         )
-
-        Text("Only add local sources you trust. Scripts and connectors run with your user permissions.")
-            .foregroundStyle(themeStore.warningColor())
-            .fixedSize(horizontal: false, vertical: true)
 
         if inventory.problems.isEmpty, inventory.blocks.allSatisfy(\.needs.isEmpty) {
             Text("No problems.")

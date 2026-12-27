@@ -784,6 +784,7 @@ final class EngineBridge: @unchecked Sendable {
     /// call repeatedly: a reload is how a manifest installed since launch is
     /// noticed. Spawns processes, so call it off the main thread.
     nonisolated func startConnectors() {
+        guard ConfigPathResolver.extensionsEnabled else { return }
         (AppVersion.short ?? "").withCString { look_connectors_start($0) }
     }
 

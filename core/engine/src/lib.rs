@@ -368,6 +368,28 @@ impl QueryEngine {
         Ok(Self::new_with_config(candidates, &runtime_config))
     }
 
+    /// Session files form a suffix, separate from the persistent index.
+    /// Appending and dropping it cannot invalidate block row offsets.
+    pub fn push_session_file(&mut self, candidate: Candidate) {
+        debug_assert!(matches!(
+            candidate.kind,
+            CandidateKind::File | CandidateKind::Folder
+        ));
+        self.candidates
+            .push(IndexedCandidate::new(candidate, &HashMap::new()));
+    }
+
+    pub fn clear_session_files(&mut self) {
+        while self.candidates.last().is_some_and(|row| {
+            matches!(
+                row.candidate.kind,
+                CandidateKind::File | CandidateKind::Folder
+            )
+        }) {
+            self.candidates.pop();
+        }
+    }
+
     pub fn bootstrap_sqlite(path: impl AsRef<Path>) -> Result<(), StorageError> {
         Self::bootstrap_sqlite_scoped(path, BootstrapScope::ALL)
     }
@@ -667,6 +689,46 @@ mod tests {
         let mut c = Candidate::new(id, CandidateKind::File, name, path);
         c.fs_modified_at_unix_s = Some(modified);
         c
+    }
+
+    #[test]
+    fn revocation_removes_files_from_search_and_recall_but_keeps_apps() {
+        let mut engine = QueryEngine::new(vec![Candidate::new(
+            "app:notes",
+            CandidateKind::App,
+            "Notes",
+            "/Applications/Notes.app",
+        )]);
+        engine.push_session_file(file_candidate(
+            "file:notes",
+            "Notes.pdf",
+            "/work/Notes.pdf",
+            1,
+        ));
+        engine.push_session_file(Candidate::new(
+            "folder:notes",
+            CandidateKind::Folder,
+            "Notes",
+            "/work/Notes",
+        ));
+        assert_eq!(engine.search("notes", 10).len(), 3);
+        assert_eq!(
+            engine
+                .search_files(&FileFilter::default(), 10)
+                .results
+                .len(),
+            2
+        );
+        engine.clear_session_files();
+        assert!(
+            engine
+                .search_files(&FileFilter::default(), 10)
+                .results
+                .is_empty()
+        );
+        let found = engine.search("notes", 10);
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].title, "Notes");
     }
 
     #[test]
