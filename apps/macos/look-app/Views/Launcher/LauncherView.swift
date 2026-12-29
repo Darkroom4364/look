@@ -6,7 +6,7 @@ import SwiftUI
 struct LauncherView: View {
 
     enum TranslationCommand {
-        case network(String)
+        case network
         case lookup(String)
     }
 
@@ -44,7 +44,6 @@ struct LauncherView: View {
     @StateObject var clipboardStore = ClipboardHistoryStore()
     @AppStorage(PrivacyKey.clipboard) var clipboardMode: ClipboardMode = .off
     @AppStorage(PrivacyKey.activity) var rememberActivity = false
-    @AppStorage(PrivacyKey.weather) var allowWeather = false
     @StateObject var aiAnswer = AIAnswerController()
     @ObservedObject var actionController = ActionController.shared
     /// The conversation half (transcript, streaming). Observed directly so its
@@ -165,7 +164,6 @@ struct LauncherView: View {
     /// drawing declared) and the controller holding its interactive state.
     @State var launchpadLayout: LaunchpadLayout = .empty
     @State var launchpadController = LaunchpadController()
-    @State var speedTest = SpeedTestController()
     @State var searchTask: Task<Void, Never>?
     @State var latestSearchID: UInt64 = 0
     @State var bannerMessage: String?
@@ -196,9 +194,6 @@ struct LauncherView: View {
     /// filesystem.
     @State var lastHiddenAt: Date?
     @State var queryRetentionSeconds = AppConstants.Launcher.QueryRetention.defaultSeconds
-    /// Read at launch and on config reload, like the retention policy above, so
-    /// no keystroke on the translation path touches the filesystem.
-    @State var translateLanguages: [TranslateLanguage] = []
     @StateObject var runningAppsService = RunningAppsService()
     @StateObject var barSlotService = BarSlotService()
     @StateObject var processModel = ProcessFinderModel()
@@ -636,22 +631,10 @@ struct LauncherView: View {
 
         switch command {
         case .network:
-            return "Press Enter to translate"
+            return "Web translation is unavailable offline. Use tw\" for local definitions."
         case .lookup:
             return nil
         }
-    }
-
-    var isWebTranslationQuery: Bool {
-        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let command = extractTranslationQuery(from: trimmed) else {
-            return false
-        }
-
-        if case .network = command {
-            return true
-        }
-        return false
     }
 
     var currentHint: String {
@@ -690,9 +673,6 @@ struct LauncherView: View {
             if activeCommandID == AppConstants.Launcher.Command.sys {
                 return ["Esc back"]
             }
-            if activeCommandID == AppConstants.Launcher.Command.speed {
-                return ["R rerun", "E show IP", "Esc back"]
-            }
             if activeCommandID == AppConstants.Launcher.Command.pomo {
                 return ["Space start/pause", "R reset", "Esc back"]
             }
@@ -705,7 +685,7 @@ struct LauncherView: View {
         if let command = extractTranslationQuery(from: query.trimmingCharacters(in: .whitespacesAndNewlines)) {
             switch command {
             case .network:
-                return ["Enter translate web", "Copy per result", "Cmd+H help"]
+                return ["Offline", "Cmd+H help"]
             case .lookup:
                 return ["Live lookup", "Type to refine", "Cmd+H help"]
             }
@@ -825,7 +805,6 @@ struct LauncherView: View {
     var activeCommandAcceptsInput: Bool {
         guard let activeCommandID else { return false }
         if activeCommandID == AppConstants.Launcher.Command.sys { return false }
-        if activeCommandID == AppConstants.Launcher.Command.speed { return false }
         if activeCommandID == AppConstants.Launcher.Command.pomo { return false }
         // /todo owns its own top search bar, like /pomo owns its header.
         if activeCommandID == AppConstants.Launcher.Command.todo { return false }
@@ -926,7 +905,6 @@ struct LauncherView: View {
             focusActiveInput()
             refreshClipboardMonitoringMode()
             reloadQueryRetentionPolicy()
-            reloadTranslateLanguages()
             runningAppsService.refresh()
             refreshBarSlot()
             actionController.pickedFilePaths = pickedFilePathsForTextOp()
@@ -983,20 +961,6 @@ struct LauncherView: View {
         }
         .onChange(of: rememberActivity) { _, _ in
             refreshRecentURLs()
-        }
-        .onChange(of: allowWeather) { _, enabled in
-            if enabled { refreshLaunchpadState() }
-        }
-        .onChange(of: themeStore.settings.aiEnabled) { _, enabled in
-            guard !enabled else { return }
-            invalidateSearchRequests()
-            webSuggestionTask?.cancel()
-            webSuggestions = []
-            lookupPreviewTask?.cancel()
-            lookupDefinition = nil
-            aiAnswer.cancel()
-            actionController.cancel()
-            exitAIToHome()
         }
         .onChange(of: themeStore.settings.superActionsEnabled) { _, enabled in
             launchpadSettingChanged(enabled: enabled)
@@ -1463,7 +1427,6 @@ struct LauncherView: View {
                     LookupDefinitionPanelView(
                         definition: lookupDefinition,
                         emptyHint: translationEmptyHint,
-                        isWebMode: isWebTranslationQuery,
                         themeStore: themeStore
                     )
                 }

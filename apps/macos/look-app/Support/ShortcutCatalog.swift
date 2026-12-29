@@ -53,7 +53,9 @@ enum ShortcutTopicFilter: CaseIterable, Identifiable {
     case all
     case topic(ShortcutTopic)
 
-    static var allCases: [ShortcutTopicFilter] { [.all] + ShortcutTopic.allCases.map(Self.topic) }
+    static var allCases: [ShortcutTopicFilter] {
+        [.all] + ShortcutTopic.allCases.filter { $0 != .ai }.map(Self.topic)
+    }
 
     static let ai = ShortcutTopicFilter.topic(.ai)
 
@@ -73,7 +75,7 @@ enum ShortcutTopicFilter: CaseIterable, Identifiable {
 
     var groups: [ShortcutGroup] {
         switch self {
-        case .all: return ShortcutCatalog.groups
+        case .all: return ShortcutCatalog.groups.filter { $0.topic != .ai }
         case .topic(let topic): return ShortcutCatalog.groups(for: topic)
         }
     }
@@ -139,7 +141,7 @@ enum ShortcutCatalog {
                 ShortcutEntry(
                     "main.terminal", "Cmd+T",
                     "Open a terminal there (set terminal); switches theme when no row is selected"),
-                ShortcutEntry("main.webSearch", "Cmd+Enter", "Search current query on the web"),
+                ShortcutEntry("main.webSearch", "Cmd+Enter", "Send the query to your default browser"),
                 ShortcutEntry("main.commandMode", "Cmd+/", "Enter command mode"),
                 ShortcutEntry(
                     "main.commandJump", ":cmd", "Jump to a command from home (e.g. :calc 2+2, :kill chrome)",
@@ -254,14 +256,12 @@ enum ShortcutCatalog {
             ]),
 
         ShortcutGroup(
-            title: "Todo & Speed panels", topic: .command,
+            title: "Todo panel", topic: .command,
             entries: [
                 ShortcutEntry("todo.togglePage", "Cmd+N", "Switch the Tasks / Stats page inside /todo"),
                 ShortcutEntry("todo.save", "Cmd+S", "Save changes inside /todo"),
                 ShortcutEntry("todo.undo", "Cmd+Z", "Undo the last task change inside /todo"),
                 ShortcutEntry("todo.redo", "Cmd+Shift+Z", "Redo an undone task change inside /todo"),
-                ShortcutEntry("speed.rerun", "R", "Run the test again inside /speed"),
-                ShortcutEntry("speed.revealAddress", "E", "Show or hide the public address inside /speed"),
             ]),
     ]
 

@@ -41,7 +41,7 @@ struct ShortcutsSettingsTab: View {
     /// A search covers the whole catalog, not only the chosen topic: typing
     /// "copy" under Main means the shortcut, not the tab.
     private var visibleGroups: [VisibleGroup] {
-        let source = isSearching ? ShortcutCatalog.groups : topic.groups
+        let source = isSearching ? ShortcutTopicFilter.all.groups : topic.groups
         return source.compactMap { group in
             let entries = group.entries.filter { shows($0, in: group) }
             return entries.isEmpty ? nil : VisibleGroup(group: group, entries: entries)

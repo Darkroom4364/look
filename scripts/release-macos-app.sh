@@ -47,6 +47,7 @@ if [[ ! -d "$APP_PATH" ]]; then
   exit 1
 fi
 
+"$ROOT_DIR/scripts/verify-offline.sh" "$APP_PATH"
 BUILT_ARCHS="$(lipo -archs "$APP_PATH/Contents/MacOS/LookLocal")"
 if [[ "$BUILT_ARCHS" != "$ARCHS" ]]; then
   echo "Expected a $ARCHS binary, got: $BUILT_ARCHS" >&2

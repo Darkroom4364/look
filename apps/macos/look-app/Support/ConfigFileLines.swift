@@ -1,14 +1,5 @@
 import Foundation
 
-extension ConfigFileLines {
-    // A copied upstream ai_enabled=true is not consent to send searches.
-    static let onlineAnswersKey = "online_answers_enabled"
-
-    static func onlineAnswersEnabled(in entries: [String: String]) -> Bool {
-        entries[onlineAnswersKey]?.lowercased() == "true"
-    }
-}
-
 /// The single line-level editor for `~/.look/config`. Every writer goes through
 /// `parse` -> `upsert`/`remove` -> `render` so the file's shape is decided in one
 /// place instead of once per feature.

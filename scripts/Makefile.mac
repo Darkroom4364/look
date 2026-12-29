@@ -122,6 +122,7 @@ ffi-unstale:
 
 app-build: ffi-unstale
 	xcodebuild -project "$(XCODE_PROJECT)" -scheme "$(XCODE_SCHEME)" -configuration "$(XCODE_CONFIG)" -derivedDataPath "$(XCODE_DERIVED_DATA)" build
+	@./scripts/verify-offline.sh "$(APP_BUNDLE)"
 
 app-ensure-bundle:
 	@if [ ! -d "$(APP_BUNDLE)" ]; then echo "missing app bundle: $(APP_BUNDLE)"; exit 1; fi
@@ -150,6 +151,7 @@ app-install-dev: app-build app-ensure-bundle
 	@codesign --force --sign "$(DEV_SIGN_IDENTITY)" --options runtime --deep \
 		--entitlements apps/macos/look-app/Look.entitlements \
 		"$(DEV_APP_INSTALL_BUNDLE)" >/dev/null
+	@./scripts/verify-offline.sh "$(DEV_APP_INSTALL_BUNDLE)"
 	@"$(LSREGISTER)" -f "$(DEV_APP_INSTALL_BUNDLE)" >/dev/null
 	@echo "Installed $(DEV_APP_NAME) with bundle id $(DEV_APP_ID), signed by $(DEV_SIGN_IDENTITY)"
 	@$(MAKE) --no-print-directory dev-cli

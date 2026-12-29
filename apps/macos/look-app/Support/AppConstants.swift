@@ -21,8 +21,6 @@ struct AppCommand: Identifiable {
             return "timer"
         case AppConstants.Launcher.Command.todo:
             return "checklist"
-        case AppConstants.Launcher.Command.speed:
-            return "speedometer"
         default:
             return "terminal"
         }
@@ -57,7 +55,6 @@ enum AppConstants {
             static let sys = "sys"
             static let pomo = "pomo"
             static let todo = "todo"
-            static let speed = "speed"
         }
 
         enum AIAction {
@@ -209,7 +206,6 @@ enum AppConstants {
                 Entry(
                     prefix: QueryPrefix.clipboardImage, argHint: "word",
                     description: "Copied images, newest first"),
-                Entry(prefix: QueryPrefix.translate, argHint: "word", description: "Web translate (VI/EN/JA)"),
                 Entry(
                     prefix: QueryPrefix.translateWord, argHint: "word",
                     description: "Lookup panel with definitions"),
@@ -459,20 +455,6 @@ enum AppConstants {
             static let never = -1
         }
 
-        /// Target languages for the `t"` translation panel. Only the config key
-        /// lives here: parsing, the built-in labels, and the fallback are in
-        /// `look_answers::translate_languages`, shared by every shell.
-        enum Translate {
-            static let languagesConfigKey = "translate_languages"
-            /// How long `tw"` waits after a keystroke before translating. Every
-            /// fire is one request per target against a keyless endpoint that
-            /// throttles bursts per IP, and a partial word is a wasted one: the
-            /// text differs each keystroke, so the session cache never answers
-            /// it. Long enough to pass over a pause mid-word, short enough to
-            /// feel like a preview.
-            static let previewDebounce = Duration.milliseconds(650)
-        }
-
         /// Virtual key codes (`NSEvent.keyCode`). These are physical positions on a
         /// US layout, not characters, so a handler that must follow the printed
         /// letter on other layouts matches `charactersIgnoringModifiers` as well.
@@ -613,8 +595,6 @@ enum AppConstants {
             /// How often to re-read system now-playing while the launcher is open,
             /// so external changes (pausing in a browser) are reflected.
             static let nowPlayingPollSeconds: TimeInterval = 1.5
-            /// Placeholder shown in the Weather tile until the live source lands.
-            static let weatherPlaceholderValue = "--°"
 
             /// Vertical gap between the time / date / lunar lines in the Todo or
             /// Pomo header clock, so the three lines don't read as one block.
@@ -646,7 +626,6 @@ enum AppConstants {
             (Command.calc, "Evaluate math expression", "Type math expression"),
             (Command.pomo, "Pomodoro focus timer", "Manage focus sessions"),
             (Command.todo, "Daily tasks & progress", "Search tasks & dates"),
-            (Command.speed, "Measure internet download, upload, and latency", "Measures on open"),
             (Command.kill, "Force kill app or process by name, PID, or port", "Type a name, PID, or port"),
             (Command.shell, "Run a shell command", "Type shell command"),
             (Command.sys, "Show system information", "View system info"),

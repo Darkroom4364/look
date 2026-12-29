@@ -21,12 +21,9 @@ final class ShortcutCatalogTests: XCTestCase {
         }
     }
 
-    /// `/speed` sits fourth, which is exactly the position the stale table got
-    /// wrong. Naming it explicitly keeps the regression legible.
-    func testSpeedIsListedFourth() {
-        let ids = AppConstants.Launcher.commandCatalog.map(\.id)
-        XCTAssertEqual(ids.count, 7)
-        XCTAssertEqual(ids[3], AppConstants.Launcher.Command.speed)
+    func testOfflineCatalogDoesNotOfferNetworkTests() {
+        XCTAssertFalse(AppConstants.Launcher.commandCatalog.contains { $0.id == "speed" })
+        XCTAssertFalse(ShortcutCatalog.allEntries.contains { $0.id.hasPrefix("speed.") })
     }
 
     func testIDsAreUnique() {

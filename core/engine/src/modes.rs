@@ -105,6 +105,7 @@ pub const MODES: &[Mode] = &[
         platforms: Platforms::All,
         about: "find and kill running processes",
     },
+    #[cfg(not(target_os = "macos"))]
     Mode {
         name: "translate",
         aliases: &["tr"],
@@ -140,6 +141,7 @@ pub const MODES: &[Mode] = &[
         platforms: Platforms::All,
         about: "daily tasks",
     },
+    #[cfg(not(target_os = "macos"))]
     Mode {
         name: "speed",
         aliases: &[],
@@ -168,6 +170,7 @@ pub const MODES: &[Mode] = &[
         platforms: Platforms::All,
         about: "system info",
     },
+    #[cfg(not(target_os = "macos"))]
     Mode {
         name: "ai",
         aliases: &["chat", "ask"],
@@ -548,15 +551,21 @@ mod tests {
 
     #[test]
     fn a_mode_this_platform_lacks_says_so_rather_than_opening_a_dead_search() {
-        let macos = cfg!(target_os = "macos");
-        let expected = if macos {
-            shown(">")
+        let expected = if cfg!(target_os = "macos") {
+            shown("tw\"")
         } else {
-            Launch::UnavailableMode("ai".to_string())
+            Launch::UnavailableMode("dictionary".to_string())
         };
+        assert_eq!(parse(&["dictionary"]), expected);
+        assert_eq!(parse(&["--mode", "dictionary"]), expected);
+    }
 
-        assert_eq!(parse(&["ai"]), expected);
-        assert_eq!(parse(&["--mode", "ai"]), expected);
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn offline_modes_are_not_routable() {
+        for mode in ["ai", "ask", "chat", "translate", "tr", "speed"] {
+            assert_eq!(parse(&["--mode", mode]), Launch::UnknownMode(mode.into()));
+        }
     }
 
     /// The table is the platform's own answer, so a row and its shell have to
@@ -567,7 +576,6 @@ mod tests {
         assert_eq!(resolve("recent").unwrap().platforms, Platforms::All);
         assert_eq!(resolve("processes").unwrap().platforms, Platforms::All);
         assert_eq!(resolve("dictionary").unwrap().platforms, Platforms::MacOnly);
-        assert_eq!(resolve("ai").unwrap().platforms, Platforms::MacOnly);
         assert_eq!(
             resolve("clipboard-image").unwrap().platforms,
             Platforms::All
@@ -602,15 +610,11 @@ mod tests {
     #[test]
     fn the_listing_says_where_a_mode_is_unavailable() {
         let listing = list_text();
-        let ai_line = listing
+        let dictionary = listing
             .lines()
-            .find(|line| line.starts_with("ai "))
-            .expect("ai should be listed");
-
-        assert!(
-            ai_line.contains("macOS only"),
-            "a Linux user should learn the mode exists and why it is not theirs: {ai_line}"
-        );
+            .find(|line| line.starts_with("dictionary "))
+            .expect("dictionary should be listed");
+        assert!(dictionary.contains("macOS only"));
     }
 
     /// Locked because neither shell's crate compiles everywhere. The plugin

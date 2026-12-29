@@ -7,9 +7,12 @@ extension ThemeSettingsView {
         VStack(alignment: .leading, spacing: 10) {
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 10) {
-                    AISettingsSection(settings: $settings)
+                    Label("Offline build", systemImage: "network.slash")
+                        .font(themeStore.uiFont(size: CGFloat(settings.fontSize), weight: .semibold))
+                    settingHint("Look Local has no network access. Cmd+Enter sends your query to your browser.")
+                    PermissionsRow(themeStore: themeStore)
 
-                    settingRow("Search Engine") {
+                    settingRow("Browser Search") {
                         Picker("Search Engine", selection: webSearchChoice) {
                             ForEach(WebSearchChoice.allCases) { choice in
                                 Text(choice.title).tag(choice)

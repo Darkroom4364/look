@@ -49,7 +49,7 @@ final class AIQueryRouter: @unchecked Sendable {
     /// the call site - failures surface as the stream finishing with an error.
     func answer(query: String, using kind: AIProviderKind) -> AsyncThrowingStream<String, Error>? {
         let provider = provider(for: kind)
-        guard provider.availability.isAvailable else { return nil }
+        guard availability(of: kind).isAvailable else { return nil }
         return provider.answer(query: query)
     }
 
@@ -59,7 +59,7 @@ final class AIQueryRouter: @unchecked Sendable {
         messages: [AIMessage], options: AIGenerationOptions, using kind: AIProviderKind
     ) -> AsyncThrowingStream<String, Error>? {
         let provider = provider(for: kind)
-        guard provider.availability.isAvailable else { return nil }
+        guard availability(of: kind).isAvailable else { return nil }
         return provider.respond(messages: messages, options: options)
     }
 
@@ -74,11 +74,13 @@ final class AIQueryRouter: @unchecked Sendable {
     /// Not gated on availability: providers self-guard, and touching a provider
     /// that reports transiently-unavailable is exactly what wakes it up.
     func prewarm(_ kind: AIProviderKind) {
+        guard ThemeStore.shared.settings.aiEnabled else { return }
         provider(for: kind).prewarm()
     }
 
     /// Current availability of `kind`, for surfacing status in Settings.
     func availability(of kind: AIProviderKind) -> AIProviderAvailability {
-        provider(for: kind).availability
+        guard ThemeStore.shared.settings.aiEnabled else { return .unavailable(.other("Offline build")) }
+        return provider(for: kind).availability
     }
 }

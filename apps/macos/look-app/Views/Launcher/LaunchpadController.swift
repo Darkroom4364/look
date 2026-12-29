@@ -37,14 +37,9 @@ final class LaunchpadController {
     /// Mic adapter: muted means its state read as `.off` (input volume 0).
     var micMuted: Bool { systemStates[LaunchpadActionID.mic] == .off }
 
-    /// Latest resolved weather for the Weather tile, or nil until the first
-    /// successful fetch (the tile shows a placeholder meanwhile).
-    private(set) var weather: WeatherSnapshot?
     /// Last value each user tile's command printed, keyed by the name in the
     /// drawing. Filled by the value cache.
     private(set) var customValues: [String: LaunchpadTileValue] = [:]
-
-    private let weatherService = WeatherService.shared
 
     /// The system-wide now-playing track (any app), or nil when nothing plays.
     private(set) var nowPlaying: NowPlayingSnapshot?
@@ -126,18 +121,6 @@ final class LaunchpadController {
         guard generation == stateGeneration else { return }
         systemStates = resolved
         batteryInfo = resolvedBatteryInfo
-    }
-
-    /// Resolves the Weather tile's value. Cheap to call on every launcher open:
-    /// the service serves a fresh cache without touching the network and only
-    /// refetches once the reading goes stale. Assigned unconditionally: the
-    /// service already falls back to a compatible cache on failure, so a nil
-    /// result means there is no usable reading and the tile should clear rather
-    /// than keep a stale value (e.g. in the wrong unit after a region change).
-    /// Skipped when the drawing placed no weather tile: cheap is not free.
-    func refreshWeather() async {
-        guard tiles.contains(role: .weather) else { return }
-        weather = await weatherService.currentWeather()
     }
 
     /// Reads the current now-playing track. While a command is still settling,

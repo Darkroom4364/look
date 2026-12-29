@@ -290,15 +290,13 @@ final class ThemeStore: ObservableObject {
             value: String(format: "%.2f", settings.surfaceRadius)
         )
 
-        // Apple Intelligence / AI features
-        ConfigFileLines.upsert(&lines, key: "online_answers_enabled", value: settings.aiEnabled ? "true" : "false")
+        for key in [
+            "online_answers_enabled", "ai_enabled", "ai_provider", "ollama_host", "ollama_model",
+            "ai_allow_remote_context",
+        ] {
+            ConfigFileLines.remove(&lines, key: key)
+        }
         ConfigFileLines.upsert(&lines, key: "web_search_engine", value: settings.webSearchEngine)
-        ConfigFileLines.upsert(&lines, key: "ai_provider", value: settings.aiProvider.rawValue)
-        ConfigFileLines.upsert(&lines, key: "ollama_host", value: settings.ollamaHost)
-        ConfigFileLines.upsert(&lines, key: "ollama_model", value: settings.ollamaModel)
-        ConfigFileLines.upsert(
-            &lines, key: "ai_allow_remote_context",
-            value: settings.aiAllowRemoteContext ? "true" : "false")
 
         // Empty-state super actions launchpad
         ConfigFileLines.upsert(
@@ -456,7 +454,6 @@ final class ThemeStore: ObservableObject {
 
     private func applyThemeOverridesFromConfigFile() {
         guard let raw = try? String(contentsOf: Self.configPath(), encoding: .utf8) else {
-            settings.aiEnabled = false
             return
         }
 
@@ -468,7 +465,6 @@ final class ThemeStore: ObservableObject {
             save()
         }
         let entries = ConfigFileLines.keyValues(raw)
-        settings.aiEnabled = ConfigFileLines.onlineAnswersEnabled(in: entries)
 
         // Config file parsing with graceful fallback:
         // Invalid values are silently ignored and default values are used instead.
@@ -612,22 +608,6 @@ final class ThemeStore: ObservableObject {
             case "web_search_engine":
                 // Kept as written, so Settings can show a refused hand edit.
                 settings.webSearchEngine = value
-            case "ai_provider":
-                if let parsed = AIProviderKind(rawValue: value) {
-                    settings.aiProvider = parsed
-                }
-            case "ollama_host":
-                if !value.isEmpty {
-                    settings.ollamaHost = value
-                }
-            case "ollama_model":
-                if !value.isEmpty {
-                    settings.ollamaModel = value
-                }
-            case "ai_allow_remote_context":
-                if let parsed = parseBool(value) {
-                    settings.aiAllowRemoteContext = parsed
-                }
             case "super_actions_enabled":
                 if let parsed = parseBool(value) {
                     settings.superActionsEnabled = parsed
@@ -952,20 +932,9 @@ final class ThemeStore: ObservableObject {
         # Window layout: split (results + preview) or compact (smaller, results only)
         layout=split
 
-        # Opt in to sending queries as you type for web suggestions, answers and AI.
-        online_answers_enabled=false
-        ai_provider=appleIntelligence
-        # Ollama (local) settings, used when ai_provider=ollama.
-        ollama_host=http://localhost:11434
-        ollama_model=qwen3.5:4b
+        # Offline build: online answers and AI providers are unavailable.
 
-        # Whether the calendar, clipboard, and remembered facts may be attached to
-        # prompts when the AI provider is NOT on this machine (a remote ollama_host, or
-        # a future cloud provider). Off means those answers are computed without that
-        # context and say so.
-        ai_allow_remote_context=false
-
-        # Search engine for Cmd+Enter and web suggestion rows: google, duckduckgo,
+        # Browser search engine for Cmd+Enter: google, duckduckgo,
         # bing, or an http(s) URL with %s. Anything else is marked red in
         # Settings and searches use google.
         web_search_engine=google
@@ -1028,20 +997,8 @@ final class ThemeStore: ObservableObject {
         if object["barSlot"] == nil {
             object["barSlot"] = ThemeSettings.default.barSlot.rawValue
         }
-        if object["aiEnabled"] == nil {
-            object["aiEnabled"] = ThemeSettings.default.aiEnabled
-        }
         if object["webSearchEngine"] == nil {
             object["webSearchEngine"] = ThemeSettings.default.webSearchEngine
-        }
-        if object["aiProvider"] == nil {
-            object["aiProvider"] = ThemeSettings.default.aiProvider.rawValue
-        }
-        if object["ollamaHost"] == nil {
-            object["ollamaHost"] = ThemeSettings.default.ollamaHost
-        }
-        if object["ollamaModel"] == nil {
-            object["ollamaModel"] = ThemeSettings.default.ollamaModel
         }
         if object["superActionsEnabled"] == nil {
             object["superActionsEnabled"] = ThemeSettings.default.superActionsEnabled

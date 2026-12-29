@@ -80,12 +80,11 @@ extension LauncherView {
             && !launchpadTiles.isEmpty && !isAIMode
     }
 
-    /// Re-reads adapter-backed tiles and weather. Called on every open: the
+    /// Re-reads adapter-backed tiles. Called on every open: the
     /// window is only ordered out, so `onAppear` fires once per process.
     func refreshLaunchpadState() {
         guard themeStore.settings.superActionsEnabled, !isCompactLayout else { return }
         Task { await launchpadController.refreshStates() }
-        if allowWeather { Task { await launchpadController.refreshWeather() } }
         // Off the main thread; the strip draws from the cache meanwhile.
         Task { await launchpadController.refreshCustomValues() }
     }

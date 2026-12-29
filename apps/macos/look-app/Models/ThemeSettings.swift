@@ -277,8 +277,8 @@ struct ThemeSettings: Codable, Equatable {
     /// `ui_surface_radius`.
     var surfaceRadius: Double = 1.5
 
-    /// Explicit consent to online answers, autocomplete and AI in this profile.
-    var aiEnabled: Bool = false
+    // A build policy, not a Codable preference. Old themes cannot re-enable network providers.
+    var aiEnabled: Bool { false }
 
     /// Engine for Cmd+Enter and web suggestion rows: `google`, `duckduckgo`,
     /// `bing`, or an http(s) URL template with `%s`. Persisted in
@@ -286,37 +286,11 @@ struct ThemeSettings: Codable, Equatable {
     /// kept as written: Settings marks it red and searches use Google.
     var webSearchEngine: String = WebSearchChoice.google.rawValue
 
-    /// Which AI backend powers query understanding when `aiEnabled` is on.
-    var aiProvider: AIProviderKind = .appleIntelligence
-
-    /// Ollama daemon endpoint, used when `aiProvider` is `.ollama`. Persisted in
-    /// `~/.look/config` under `ollama_host`. Kept exactly as typed so the
-    /// settings field can show an empty box; call `ollamaEndpoint` to USE it.
-    var ollamaHost: String = "http://localhost:11434"
-
-    /// The endpoint to actually call. Blank means the local daemon, which is
-    /// what the field's placeholder promises, so an emptied box degrades to
-    /// "local Ollama" instead of building the unresolvable URL "/api/chat" and
-    /// surfacing as a model failure. Only ever consulted on the Ollama paths,
-    /// so this never invents a host for some other provider.
-    var ollamaEndpoint: String {
-        let trimmed = ollamaHost.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? "http://localhost:11434" : trimmed
-    }
-
-    /// Ollama model tag, used when `aiProvider` is `.ollama`. Persisted in
-    /// `~/.look/config` under `ollama_model`. The default is the best scorer in
-    /// the planner eval (see docs/ai-architecture.md §9): 97% tool accuracy
-    /// at a 2s p50, ahead of both a 7B coder model and a 9B general one.
-    var ollamaModel: String = "qwen3.5:4b"
-
-    /// Whether private context (calendar, clipboard, remembered facts) may be
-    /// sent to a provider that is NOT on this machine - a remote Ollama host
-    /// today, a cloud provider later. Off by default: the answer is simply
-    /// computed without that context and says so, rather than quietly shipping
-    /// personal data off-device. Persisted in `~/.look/config` under
-    /// `ai_allow_remote_context`.
-    var aiAllowRemoteContext: Bool = false
+    // Do not decode provider selection, endpoints or remote context from older profiles.
+    var aiProvider: AIProviderKind { .appleIntelligence }
+    var aiAllowRemoteContext: Bool { false }
+    var ollamaEndpoint: String { "" }
+    var ollamaModel: String { "" }
 
     /// Whether the empty-state super actions launchpad is shown. Off hides the
     /// strip and makes its ⌘-mnemonics inert. Persisted in `~/.look/config`

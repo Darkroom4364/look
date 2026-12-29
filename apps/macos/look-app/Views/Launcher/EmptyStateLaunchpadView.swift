@@ -102,11 +102,11 @@ struct EmptyStateLaunchpadView: View {
                 onNext: { controller.nowPlayingNext() }
             )
         case .weather:
-            LaunchpadWeatherTile(
-                model: model,
-                weather: controller.weather,
-                themeStore: themeStore
-            )
+            // Preserve the geometry of existing launchpad drawings.
+            Label("Offline", systemImage: "network.slash")
+                .labelStyle(.iconOnly)
+                .foregroundStyle(themeStore.mutedTextColor())
+                .help("Weather is unavailable in the offline build.")
         case .slot:
             // Was placed by its own branch of the old hand-composed layout, and
             // reached this switch only to render nothing. It is a tile like the
@@ -410,70 +410,6 @@ private struct LaunchpadCustomTile: View {
     }
 }
 
-/// A read-only weather tile: a tall single-column tile stacking a condition
-/// icon, the temperature, the condition, and today's high/low and rain chance.
-/// Shows a placeholder icon and value until the first reading resolves.
-private struct LaunchpadWeatherTile: View {
-    let model: LaunchpadTileModel
-    let weather: WeatherSnapshot?
-    var themeStore: ThemeStore
-
-    private typealias Const = AppConstants.Launcher.Launchpad
-
-    /// The caption under the temperature: the live condition once known, else
-    /// the tile title while the placeholder shows.
-    private var caption: String {
-        (weather?.condition ?? model.title).uppercased()
-    }
-
-    var body: some View {
-        VStack(spacing: 5) {
-            Image(systemName: weather?.symbolName ?? "cloud.sun.fill")
-                .font(.system(size: 20, weight: .medium))
-                .foregroundColor(themeStore.accentColor())
-                .contentTransition(.symbolEffect(.replace))
-            Text(weather?.temperature ?? Const.weatherPlaceholderValue)
-                .font(themeStore.uiFont(size: Const.valueFontSize - 4, weight: .bold))
-                .foregroundColor(themeStore.fontColor())
-                .contentTransition(.numericText())
-                .animation(Motion.Value.rollDigits, value: weather?.temperature)
-            Text(caption)
-                .font(themeStore.uiFont(size: Const.captionFontSize - 1, weight: .medium))
-                .foregroundColor(themeStore.mutedTextColor())
-                .lineLimit(1)
-                .minimumScaleFactor(0.75)
-            if let weather {
-                details(weather)
-            }
-        }
-        .padding(.horizontal, 6)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(frostedTile(themeStore: themeStore))
-        .overlay(tileBorder(isOn: false, themeStore: themeStore))
-    }
-
-    /// Today's high/low and, when reported, the chance of rain.
-    @ViewBuilder
-    private func details(_ weather: WeatherSnapshot) -> some View {
-        VStack(spacing: 2) {
-            Text("H \(weather.high)   L \(weather.low)")
-                .foregroundColor(themeStore.secondaryTextColor())
-            if let rainChance = weather.rainChance {
-                HStack(spacing: 3) {
-                    Image(systemName: "drop.fill")
-                    Text(rainChance)
-                }
-                .foregroundColor(themeStore.mutedTextColor())
-            }
-        }
-        .font(themeStore.uiFont(size: Const.captionFontSize - 1.5))
-        .lineLimit(1)
-        .minimumScaleFactor(0.7)
-    }
-}
-
-/// A compact system-action tile (Mic, Restart, Shut Down). Mic turns amber when
-/// muted; Restart / Shut Down use the caution color and show an inline confirm.
 private struct LaunchpadActionTile: View {
     let model: LaunchpadTileModel
     var themeStore: ThemeStore

@@ -391,7 +391,6 @@ extension LauncherView {
         let hotkeyWarning = LauncherHotkeyController.shared.reload()
         clipboardStore.reloadFromConfig()
         reloadQueryRetentionPolicy()
-        reloadTranslateLanguages()
         refreshBarSlot()
         // Declared block icons and `then` targets are cached for the process, so
         // a reload is the point where an edited file should start showing. The

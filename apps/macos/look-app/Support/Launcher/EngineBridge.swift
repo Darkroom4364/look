@@ -40,16 +40,6 @@ nonisolated
 nonisolated
     private func look_request_index_refresh() -> Bool
 
-@_silgen_name("look_translate_json")
-nonisolated
-    private func look_translate_json(
-        _ text: UnsafePointer<CChar>?, _ targetLang: UnsafePointer<CChar>?
-    ) -> UnsafeMutablePointer<CChar>?
-
-@_silgen_name("look_translate_languages_json")
-nonisolated
-    private func look_translate_languages_json(_ raw: UnsafePointer<CChar>?) -> UnsafeMutablePointer<CChar>?
-
 @_silgen_name("look_fuzzy_score")
 nonisolated
     private func look_fuzzy_score(_ query: UnsafePointer<CChar>?, _ title: UnsafePointer<CChar>?) -> Int64
@@ -225,13 +215,13 @@ nonisolated
 
 @_silgen_name("look_web_search_url")
 nonisolated
-private func look_web_search_url(
-    _ value: UnsafePointer<CChar>?, _ query: UnsafePointer<CChar>?
-) -> UnsafeMutablePointer<CChar>?
+    private func look_web_search_url(
+        _ value: UnsafePointer<CChar>?, _ query: UnsafePointer<CChar>?
+    ) -> UnsafeMutablePointer<CChar>?
 
 @_silgen_name("look_web_search_is_valid")
 nonisolated
-private func look_web_search_is_valid(_ value: UnsafePointer<CChar>?) -> Bool
+    private func look_web_search_is_valid(_ value: UnsafePointer<CChar>?) -> Bool
 
 @_silgen_name("look_duckduckgo_answer_json")
 nonisolated
@@ -437,48 +427,6 @@ nonisolated
         _ path: UnsafePointer<CChar>?, _ isDir: Bool,
         _ ancestorsJSON: UnsafePointer<CChar>?
     ) -> UnsafeMutablePointer<CChar>?
-
-@_silgen_name("look_netspeed_run_json")
-nonisolated
-    private func look_netspeed_run_json() -> UnsafeMutablePointer<CChar>?
-
-/// One measurement from the shared `core/netspeed` crate. The display strings
-/// are formatted in core so every shell prints the same text.
-nonisolated struct SpeedReading: Codable, Sendable, Equatable {
-    let downloadBitsPerSecond: Double
-    let uploadBitsPerSecond: Double
-    let latencyMs: Double?
-    let downloadDisplay: String
-    let uploadDisplay: String
-    let latencyDisplay: String
-    let downloadVerdict: String
-    let latencyVerdict: String
-    let latencyLevel: String?
-    let downloadSource: String?
-    var publicIp: String?
-    let provider: String?
-    let location: String?
-    let measuredAtUnix: Int
-
-    var measuredAt: Date {
-        Date(timeIntervalSince1970: TimeInterval(measuredAtUnix))
-    }
-}
-
-/// Stands in when the bridge cannot make sense of the reply at all; every other
-/// message the panel shows comes from core's `SpeedError`.
-private nonisolated let speedTestUnknownFailure = "Speed test failed"
-
-nonisolated struct SpeedTestEnvelope: Decodable {
-    let ok: Bool
-    let reading: SpeedReading?
-    let error: String?
-}
-
-nonisolated enum SpeedTestOutcome: Sendable {
-    case reading(SpeedReading)
-    case failure(String)
-}
 
 /// A resolved lunar date from the shared `core/lunar` crate (East Asian
 /// lunisolar calendar). `leap` marks the intercalary month of a 13-month year.
@@ -915,74 +863,6 @@ final class EngineBridge: @unchecked Sendable {
                 each { Double(buffer[index * floats + $0]) }
             }
         }
-    }
-
-    /// Runs the shared core speed test. Blocks for 15 seconds and up, so call it
-    /// off the main thread. There is no cancel: core bounds each phase with its
-    /// own timeout.
-    nonisolated func speedTest() -> SpeedTestOutcome {
-        guard let ptr = look_netspeed_run_json() else {
-            return .failure(speedTestUnknownFailure)
-        }
-        defer { look_free_cstring(ptr) }
-
-        guard let data = String(cString: ptr).data(using: .utf8) else {
-            return .failure(speedTestUnknownFailure)
-        }
-
-        let decoder = JSONDecoder()
-        decoder.keyDecodingStrategy = .convertFromSnakeCase
-        guard let envelope = try? decoder.decode(SpeedTestEnvelope.self, from: data) else {
-            return .failure(speedTestUnknownFailure)
-        }
-        guard envelope.ok, let reading = envelope.reading else {
-            return .failure(envelope.error ?? speedTestUnknownFailure)
-        }
-        return .reading(reading)
-    }
-
-    nonisolated func translate(text: String, targetLang: String = "en") -> TranslationResult? {
-        let result = text.withCString { textCstr in
-            targetLang.withCString { langCstr in
-                look_translate_json(textCstr, langCstr)
-            }
-        }
-
-        guard let result else {
-            return nil
-        }
-
-        defer {
-            look_free_cstring(result)
-        }
-
-        let raw = String(cString: result)
-        guard let data = raw.data(using: .utf8) else {
-            return nil
-        }
-
-        return try? JSONDecoder().decode(TranslationResult.self, from: data)
-    }
-
-    /// The validated target languages parsed from a raw `translate_languages`
-    /// value, in the configured order; the table and fallback live in
-    /// `look_answers`. Empty only if the bridge call itself fails.
-    nonisolated func translateLanguages(rawConfig: String) -> [TranslateLanguage] {
-        let result = rawConfig.withCString { look_translate_languages_json($0) }
-
-        guard let result else {
-            return []
-        }
-
-        defer {
-            look_free_cstring(result)
-        }
-
-        guard let data = String(cString: result).data(using: .utf8) else {
-            return []
-        }
-
-        return (try? JSONDecoder().decode([TranslateLanguage].self, from: data)) ?? []
     }
 
     /// Shared `core/matching` fuzzy score for `query` vs `title` (identical
@@ -1843,19 +1723,6 @@ nonisolated struct CalculationDTO: Decodable {
 nonisolated struct CalcEvalResult: Decodable {
     let calculation: CalculationDTO?
     let error: String?
-}
-
-nonisolated struct TranslationResult: Decodable {
-    let original: String
-    let translated: String
-    let error: BridgeError?
-}
-
-/// Wire shape of `look_answers::TranslateLanguage`: a validated target
-/// language's lowercase code and display label.
-nonisolated struct TranslateLanguage: Decodable {
-    let code: String
-    let label: String
 }
 
 /// Wire shape of `look_answers::UrlMatch`: the resolved openable URL and how

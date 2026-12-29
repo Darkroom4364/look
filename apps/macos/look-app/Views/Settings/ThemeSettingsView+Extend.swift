@@ -62,7 +62,7 @@ struct ExtendSettingsTab: View {
             VStack(alignment: .leading, spacing: Metrics.sectionSpacing) {
                 Toggle("Allow local scripts, shell commands and connectors", isOn: $extensionsEnabled)
                 Text(
-                    "Only enable code you trust. Extensions can read selected folders and app data, and can use the network."
+                    "Only enable code you trust. Extensions can read selected folders and app data and may open other apps."
                 )
                 .foregroundStyle(themeStore.warningColor())
                 .fixedSize(horizontal: false, vertical: true)

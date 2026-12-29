@@ -8,9 +8,6 @@
 	<true/>
 	<key>com.apple.security.files.bookmarks.app-scope</key>
 	<true/>
-	<!-- Client only: online answers, weather and explicit network commands. -->
-	<key>com.apple.security.network.client</key>
-	<true/>
 	<!-- These actions still require separate macOS consent. -->
 	<key>com.apple.security.personal-information.calendars</key>
 	<true/>
