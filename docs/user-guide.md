@@ -32,9 +32,11 @@ To open a link, type an address such as `localhost:3000?next=/home` or `example.
 
 Every chord, and how to rebind them: [Keyboard Shortcuts](https://noah-code.com/docs/look#keyboard-shortcuts).
 
-## Turn off clipboard history
+## Clipboard privacy
 
 Set `clipboard_history_enabled=false` in your config and reload it with `Cmd+Shift+;` or restart Look. **This deletes Look’s saved text and image history.** It leaves the system clipboard alone. You can still copy calculator results and other items. Set the key back to `true` and reload to record new copies.
+
+On macOS, to keep text only until you quit Look, leave history enabled and set `clipboard_history_persistent=false`. Reload or restart to apply. **This also deletes previously saved clips**, including images. `c"` searches the current session; `ci"` does not record images. Returning to persistent history starts with new copies, not your session clips.
 
 ## Where to read more
 

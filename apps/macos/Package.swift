@@ -21,6 +21,7 @@ let package = Package(
                 "Support/ConfigFileLines.swift",
                 "Support/Launcher/LauncherSearchLogic.swift",
                 "Support/Launcher/ProcessScoring.swift",
+                "Support/Launcher/ClipboardHistoryMode.swift",
                 "Support/Launcher/ClipboardQueryPrefix.swift",
                 "Support/Launcher/DeleteTargetLogic.swift",
                 "Support/Launcher/ClipboardPasteTarget.swift",

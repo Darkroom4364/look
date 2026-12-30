@@ -1089,6 +1089,8 @@ final class ThemeStore: ObservableObject {
 
         # Set to false to stop recording copies and delete saved text and image history.
         clipboard_history_enabled=true
+        # With history enabled, false deletes saved clips and keeps only text until quit.
+        clipboard_history_persistent=true
 
         # UI theme
         # A built-in (catppuccin, tokyo-night, rose-pine, gruvbox, dracula, kanagawa,

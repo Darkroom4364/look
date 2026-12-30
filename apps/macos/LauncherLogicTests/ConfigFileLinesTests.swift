@@ -4,16 +4,30 @@ import XCTest
 
 final class ConfigFileLinesTests: XCTestCase {
     func testClipboardOptOutUsesLastAssignmentAndSharedBooleanSpellings() {
-        let key = AppConstants.Launcher.Clipboard.historyEnabledConfigKey
         for spelling in ["0", "false", "NO", "Off"] {
             let values = ConfigFileLines.keyValues(
                 "clipboard_history_enabled=true\nclipboard_history_enabled = \(spelling) # private\n")
-            XCTAssertEqual(values[key].flatMap(ConfigFileLines.parseBool), false, spelling)
+            XCTAssertEqual(ClipboardHistoryMode(from: values), .off, spelling)
         }
         for spelling in ["1", "True", "yes", "ON"] {
             XCTAssertEqual(ConfigFileLines.parseBool(spelling), true, spelling)
         }
         XCTAssertNil(ConfigFileLines.parseBool("maybe"))
+    }
+
+    func testClipboardOptOutOverridesSessionMode() {
+        for persistent in ["true", "false"] {
+            let config = "clipboard_history_enabled=false\nclipboard_history_persistent=\(persistent)"
+            XCTAssertEqual(ClipboardHistoryMode(from: ConfigFileLines.keyValues(config)), .off)
+        }
+    }
+
+    func testOnlyExplicitPersistenceOptOutChoosesSessionHistory() {
+        for config in ["", "clipboard_history_enabled=true", "clipboard_history_persistent=maybe"] {
+            XCTAssertEqual(ClipboardHistoryMode(from: ConfigFileLines.keyValues(config)), .persistent)
+        }
+        let config = "clipboard_history_persistent=NO # text only"
+        XCTAssertEqual(ClipboardHistoryMode(from: ConfigFileLines.keyValues(config)), .session)
     }
 
     // ── A write touches only the keys it was asked to touch ─────────────

@@ -576,6 +576,30 @@ struct ClipboardEmptyStateCopy {
     let detail: String
     let tips: String
 
+    static func history(_ mode: ClipboardHistoryMode, images: Bool) -> Self {
+        switch mode {
+        case .off: return .disabled
+        case .session: return images ? .sessionImages : .sessionText
+        case .persistent: return images ? .images : .text
+        }
+    }
+
+    static let sessionText = ClipboardEmptyStateCopy(
+        symbol: "doc.on.clipboard",
+        title: "Clipboard History",
+        headline: "Text only, until you quit",
+        detail: "New text copies stay in memory for this session.",
+        tips: text.tips
+    )
+
+    static let sessionImages = ClipboardEmptyStateCopy(
+        symbol: "photo.on.rectangle",
+        title: "Copied Images",
+        headline: "Image history is off",
+        detail: "Session history keeps text only. Images need disk storage.",
+        tips: "To save new text and images to disk, set clipboard_history_persistent=true and reload your config."
+    )
+
     static let disabled = ClipboardEmptyStateCopy(
         symbol: "doc.on.clipboard",
         title: "Clipboard History",

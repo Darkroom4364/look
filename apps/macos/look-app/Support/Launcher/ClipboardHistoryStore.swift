@@ -123,7 +123,8 @@ final class ClipboardHistoryStore: ObservableObject {
     /// shape. The storage underneath is one table.
     @Published private(set) var imageEntries: [ClipboardImageEntry] = []
 
-    @Published private(set) var historyEnabled = false
+    @Published private(set) var historyMode: ClipboardHistoryMode = .off
+    private var historyEnabled: Bool { historyMode != .off }
     private var maxEntries = AppConstants.Launcher.Clipboard.maxEntries
     private var maxImageEntries = AppConstants.Launcher.ClipboardImage.maxEntries
     /// Bumped by `clearHistory`, so a capture that raced ahead of the clear can
@@ -145,23 +146,19 @@ final class ClipboardHistoryStore: ObservableObject {
         applyMaxEntries(ClipboardHistoryStore.resolveMaxEntries(from: values))
         applyMaxImageEntries(ClipboardHistoryStore.resolveMaxImageEntries(from: values))
 
-        // Match Linux and Windows: only an explicit opt-out deletes stored history.
-        let key = AppConstants.Launcher.Clipboard.historyEnabledConfigKey
-        let enabled = values[key].flatMap(ConfigFileLines.parseBool) ?? true
-        guard enabled != historyEnabled else { return }
-        historyEnabled = enabled
-        if enabled {
-            // Don't import the last copy made while recording was off.
-            lastChangeCount = NSPasteboard.general.changeCount
-            startMonitoring()
-            loadPersistedHistory()
-        } else {
-            timer?.invalidate()
-            timer = nil
-            burstTimer?.invalidate()
-            burstTimer = nil
-            clearHistory()
-        }
+        let next = ClipboardHistoryMode(from: values)
+        guard next != historyMode else { return }
+        timer?.invalidate()
+        timer = nil
+        burstTimer?.invalidate()
+        burstTimer = nil
+        // Never promote session clips to persistent history or the reverse.
+        if historyEnabled { clearHistory() }
+        historyMode = next
+        guard historyEnabled else { return }
+        lastChangeCount = NSPasteboard.general.changeCount
+        startMonitoring()
+        if historyMode == .persistent { loadPersistedHistory() }
     }
 
     private func applyMaxEntries(_ newValue: Int) {
@@ -245,9 +242,9 @@ final class ClipboardHistoryStore: ObservableObject {
 
     init() {
         reloadFromConfig()
-        // The file may have changed while Look was closed. There was no
-        // on-to-off transition in this process to clear the old database rows.
-        if !historyEnabled { clearHistory() }
+        // The file may have changed while Look was closed. Remove any old
+        // persistent history even when this process never loaded it.
+        if historyMode != .persistent { enqueueWrite { await ClipboardWriter.shared.clear() } }
     }
 
     /// History outlives the app now: the in-memory list is seeded from the
@@ -309,6 +306,7 @@ final class ClipboardHistoryStore: ObservableObject {
     /// Off the main thread, but the row id comes BACK: without it `deleteEntry`
     /// has nothing to remove on disk and the clip returns next launch.
     private func persist(_ content: String, entryID: UUID) {
+        guard historyMode == .persistent else { return }
         let app = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
         enqueueWrite { [weak self] in
             let storeID = await ClipboardWriter.shared.record(content: content, appBundleID: app)
@@ -341,7 +339,7 @@ final class ClipboardHistoryStore: ObservableObject {
         entries.removeAll()
         imageEntries.removeAll()
         historyGeneration += 1
-        enqueueWrite { await ClipboardWriter.shared.clear() }
+        if historyMode == .persistent { enqueueWrite { await ClipboardWriter.shared.clear() } }
     }
 
     deinit {
@@ -430,7 +428,12 @@ final class ClipboardHistoryStore: ObservableObject {
         if typesAreConcealed(types) { return }
 
         // Before the file bail: an image copied in Finder IS a file reference.
-        if captureImageIfPresent(pasteboard, types: types) { return }
+        if historyMode == .persistent {
+            if captureImageIfPresent(pasteboard, types: types) { return }
+        } else if types.contains(.png) || types.contains(.tiff) {
+            // Don't turn an image's alternate text representation into a clip.
+            return
+        }
         if typesCarryFileReference(types, pasteboard) { return }
 
         guard var text = pasteboard.string(forType: .string) else { return }
